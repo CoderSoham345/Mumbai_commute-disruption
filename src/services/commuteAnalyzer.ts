@@ -123,3 +123,62 @@ function normalizeApiResult(data: any): AnalysisResult {
 }
 export const analyzeCommute = analyzeCommuteClient;
 export async function testBackendConnection(baseUrl: string) { try { return (await fetch(`${baseUrl.replace(/\/+$/, '')}/api/health`)).ok; } catch { return false; } }
+
+export interface ShareSummaryInput {
+  origin: string;
+  destination: string;
+  departureTime: string;
+  recommendedWindow: { label: string; departureTime: string };
+  disruptionReason?: string;
+}
+
+export function formatWhatsAppSummary(input: ShareSummaryInput): string {
+  const reason = (input.disruptionReason || 'No relevant disruption found for this trip.')
+    .replace(/\s+/g, ' ').trim().slice(0, 180);
+  return [
+    `🚆 Commute alert: ${input.origin} → ${input.destination}`,
+    `🕒 Selected departure: ${input.departureTime}`,
+    `✅ Recommended window: ${input.recommendedWindow.label} (${input.recommendedWindow.departureTime})`,
+    `⚠️ Disruption: ${reason}`,
+  ].join('\n');
+}
+
+const escapeIcsText = (value: string) => value.replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;');
+const foldIcsLine = (line: string) => {
+  const encoder = new TextEncoder();
+  const folded: string[] = [];
+  let current = '', bytes = 0;
+  for (const character of line) {
+    const size = encoder.encode(character).length;
+    if (bytes + size > 75) { folded.push(current); current = ` ${character}`; bytes = size + 1; }
+    else { current += character; bytes += size; }
+  }
+  folded.push(current);
+  return folded.join('\r\n');
+};
+const icsLocalDateTime = (date: Date) => `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}${String(date.getDate()).padStart(2, '0')}T${String(date.getHours()).padStart(2, '0')}${String(date.getMinutes()).padStart(2, '0')}00`;
+
+/** Creates a calendar event at the selected recommended departure time. */
+export function createDepartureReminderIcs(input: ShareSummaryInput & { eventDate: Date }): string {
+  const minutes = parseClock(input.recommendedWindow.departureTime);
+  if (minutes === null) throw new Error('Recommended departure must use HH:MM AM/PM format');
+  const start = new Date(input.eventDate);
+  start.setHours(Math.floor(minutes / 60), minutes % 60, 0, 0);
+  if (start.getTime() <= input.eventDate.getTime()) start.setDate(start.getDate() + 1);
+  const end = new Date(start.getTime() + 15 * 60_000);
+  const stamp = input.eventDate.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+  const uid = `${start.getTime()}-${encodeURIComponent(`${input.origin}-${input.destination}`)}@mumbai-commute.local`;
+  const description = [
+    `Recommended window: ${input.recommendedWindow.label} (${input.recommendedWindow.departureTime})`,
+    `Selected departure: ${input.departureTime}`,
+    `Disruption: ${input.disruptionReason || 'No relevant disruption found for this trip.'}`,
+  ].join('\n');
+  return [
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Mumbai Commute Disruption//Departure Reminder//EN', 'CALSCALE:GREGORIAN',
+    'BEGIN:VEVENT', `UID:${uid}`, `DTSTAMP:${stamp}`, `DTSTART:${icsLocalDateTime(start)}`, `DTEND:${icsLocalDateTime(end)}`,
+    `SUMMARY:${escapeIcsText(`Depart: ${input.origin} to ${input.destination}`)}`,
+    `DESCRIPTION:${escapeIcsText(description)}`,
+    'BEGIN:VALARM', 'TRIGGER:-PT15M', 'ACTION:DISPLAY', 'DESCRIPTION:Time to leave for your commute', 'END:VALARM',
+    'END:VEVENT', 'END:VCALENDAR', '',
+  ].map(foldIcsLine).join('\r\n');
+}

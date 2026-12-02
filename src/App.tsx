@@ -192,6 +192,9 @@ export default function App() {
             selectedTimeShift={selectedTimeShift}
             onSelectTimeShift={(shift) => setSelectedTimeShift(shift)}
             onUseBestTimeShiftInPing={handleUseBestTimeShiftInPing}
+            origin={origin}
+            destination={destination}
+            departureTime={travelTime}
           />
         )}
 

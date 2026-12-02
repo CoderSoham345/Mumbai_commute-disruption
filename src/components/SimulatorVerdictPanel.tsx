@@ -16,6 +16,57 @@ import {
   Sliders
 } from 'lucide-react';
 import { AnalysisResult, TimeShiftOption } from '../types/commute';
+import { createDepartureReminderIcs, formatWhatsAppSummary } from '../services/commuteAnalyzer';
+
+interface ShareCalendarExportProps {
+  analysisResult: AnalysisResult;
+  origin: string;
+  destination: string;
+  selectedTimeShift: TimeShiftOption | null;
+  departureTime: string;
+}
+
+export const ShareCalendarExport: React.FC<ShareCalendarExportProps> = ({ analysisResult, origin, destination, selectedTimeShift, departureTime }) => {
+  const [whatsAppCopied, setWhatsAppCopied] = useState(false);
+  const recommended = analysisResult.timeShifts.find(option => option.isBestWindow) ?? selectedTimeShift ?? analysisResult.timeShifts[0] ?? { label: 'Selected departure', departureTime };
+  const disruptionReason = analysisResult.matchedAlerts[0]?.rawText ?? analysisResult.explanation;
+  const shareInput = { origin, destination, departureTime: selectedTimeShift?.departureTime ?? departureTime, recommendedWindow: { label: recommended.label, departureTime: recommended.departureTime }, disruptionReason };
+
+  const copyWhatsAppSummary = async () => {
+    try {
+      await navigator.clipboard.writeText(formatWhatsAppSummary(shareInput));
+      setWhatsAppCopied(true);
+      window.setTimeout(() => setWhatsAppCopied(false), 2500);
+    } catch (error) {
+      console.error('Could not copy commute summary.', error);
+    }
+  };
+
+  const exportCalendarReminder = () => {
+    const content = createDepartureReminderIcs({ ...shareInput, eventDate: new Date() });
+    const url = URL.createObjectURL(new Blob([content], { type: 'text/calendar;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'mumbai-commute-reminder.ics';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  return <div className="bg-white/95 backdrop-blur-md rounded-3xl p-5 border border-indigo-200 shadow-xl space-y-3">
+    <div><h3 className="text-xs font-bold text-slate-900">Share &amp; Calendar Export</h3><p className="mt-1 text-[11px] text-slate-500">Share the active trip or save its recommended departure as a reminder.</p></div>
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+      <button onClick={copyWhatsAppSummary} className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition-colors flex items-center justify-center gap-2">
+        {whatsAppCopied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+        {whatsAppCopied ? 'Copied!' : 'Copy WhatsApp Summary'}
+      </button>
+      <button onClick={exportCalendarReminder} className="py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs transition-colors flex items-center justify-center gap-2">
+        <Sparkles className="w-4 h-4" />Export .ics Reminder
+      </button>
+    </div>
+  </div>;
+};
 
 interface SimulatorVerdictPanelProps {
   analysisResult: AnalysisResult;

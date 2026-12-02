@@ -5,18 +5,25 @@
 
 import React, { useState } from 'react';
 import { AnalysisResult, TimeShiftOption } from '../types/commute';
+import { ShareCalendarExport } from './SimulatorVerdictPanel';
 
 interface DiffSimulatorViewProps {
   analysisResult: AnalysisResult;
   selectedTimeShift: TimeShiftOption | null;
   onSelectTimeShift: (shift: TimeShiftOption) => void;
   onUseBestTimeShiftInPing: () => void;
+  origin: string;
+  destination: string;
+  departureTime: string;
 }
 
 export const DiffSimulatorView: React.FC<DiffSimulatorViewProps> = ({
   analysisResult,
   selectedTimeShift,
   onSelectTimeShift,
+  origin,
+  destination,
+  departureTime,
 }) => {
   const [sliderVal, setSliderVal] = useState(50);
 
@@ -136,6 +143,10 @@ export const DiffSimulatorView: React.FC<DiffSimulatorViewProps> = ({
             </div>
           </div>
         </div>
+      </section>
+
+      <section className="lg:col-span-12">
+        <ShareCalendarExport analysisResult={analysisResult} origin={origin} destination={destination} selectedTimeShift={selectedTimeShift} departureTime={departureTime} />
       </section>
 
     </div>
