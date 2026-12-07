@@ -53,6 +53,25 @@ const stationIndex = (station: string, corridor: CorridorType) => {
   return line ? CORRIDOR_STATIONS[line].findIndex(s => s.toLowerCase() === station.toLowerCase()) : -1;
 };
 
+const ROUTE_PEAK_BUFFERS: Record<string, number> = {
+  '398 Ltd': 12,
+  '496 Ltd': 16,
+  '311': 14,
+  'A-422': 18,
+};
+
+/**
+ * Estimates peak-hour road congestion buffer (in minutes) for BEST feeder legs
+ * during Mumbai rush hours (8:30 AM–11:00 AM and 5:30 PM–9:00 PM).
+ */
+export function calculateFeederBuffer(routeId: string, departureMinutes: number): number {
+  const normalized = ((departureMinutes % 1440) + 1440) % 1440;
+  const isMorningRush = normalized >= 8 * 60 + 30 && normalized <= 11 * 60;
+  const isEveningRush = normalized >= 17 * 60 + 30 && normalized <= 21 * 60;
+  if (!isMorningRush && !isEveningRush) return 0;
+  return ROUTE_PEAK_BUFFERS[routeId] ?? 10;
+}
+
 export interface AnalyzeInput { origin: string; destination: string; departure_time: string; buffer_minutes?: number; mode?: CommuteModeFilter; advisories_text?: string; tone?: 'casual' | 'formal'; }
 export function analyzeCommuteLocal(request: AnalyzeInput): AnalysisResult {
   const dep = parseClock(request.departure_time);
@@ -100,9 +119,10 @@ export function analyzeCommuteLocal(request: AnalyzeInput): AnalysisResult {
     schedules.push({ id: `train-${request.origin}-${request.destination}-${i}`, mode: 'Train', lineOrRoute: `${i % 2 ? 'Slow' : 'Fast'} Local · ${i + 1}`, trainType: i % 2 ? 'Slow' : 'Fast', scheduledDeparture: time, adjustedDeparture: time, durationMins: 45, adjustedDurationMins: blocked ? 70 : 45, status: blocked ? 'Cancelled' : 'Available', statusNote: blocked ? 'Affected by matched advisory' : 'Scheduled service', platformOrFrequency: `Platform ${(i % 3) + 1}` });
   }
   if (mode !== 'Train') BEST_BUS_ROUTES.forEach((bus, i) => schedules.push({ id: `best-${bus.routeNo}-${request.origin}-${request.destination}`, mode: 'BEST', lineOrRoute: `${bus.routeNo} (${bus.name})`, scheduledDeparture: formatClock(dep + i * 12), adjustedDeparture: formatClock(dep + i * 12), durationMins: bus.durationMins, adjustedDurationMins: bus.durationMins, status: 'Available', statusNote: bus.frequency, platformOrFrequency: bus.frequency, stopByStop: bus.stops.map((station, j) => ({ station, timeOffsetMins: j * 10 })) }));
+  const feederBuffer = calculateFeederBuffer(BEST_BUS_ROUTES[0]?.routeNo ?? '398 Ltd', dep);
   const rerouteOptions = [
     { name: 'Fast Local', type: 'Train' as const, travelTimeMins: 45, delayMins: impacted ? 10 : 0, disruptionExposure: 'Low' as const, tradeOff: 'Faster rail alternative where available.' },
-    { name: 'BEST bus route', type: 'BEST' as const, travelTimeMins: 55, delayMins: 0, disruptionExposure: 'None' as const, tradeOff: 'Avoids railway disruptions; road traffic may vary.' },
+    { name: 'BEST bus route', type: 'BEST' as const, travelTimeMins: 55 + feederBuffer, delayMins: feederBuffer, peakBufferMins: feederBuffer, disruptionExposure: 'None' as const, tradeOff: feederBuffer > 0 ? `Avoids railway disruptions; includes +${feederBuffer}m peak-hour road congestion buffer.` : 'Avoids railway disruptions; road traffic may vary.' },
   ];
   const verdict = impacted ? 'REROUTE NEEDED' as const : 'NO IMPACT' as const;
   const ping = impacted ? `Commute ${request.origin} to ${request.destination}: disruption detected. Consider a reroute.` : `Commute ${request.origin} to ${request.destination}: no matching disruption found.`;

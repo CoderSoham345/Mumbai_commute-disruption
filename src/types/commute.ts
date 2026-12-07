@@ -98,6 +98,7 @@ export interface RerouteComparison {
   type: 'Train' | 'BEST' | 'Mixed';
   travelTimeMins: number;
   delayMins: number;
+  peakBufferMins?: number;
   disruptionExposure: 'None' | 'Low' | 'Medium' | 'High';
   tradeOff: string;
 }

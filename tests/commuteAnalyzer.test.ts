@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analyzeCommuteLocal, createDepartureReminderIcs, formatWhatsAppSummary, parseClock } from '../src/services/commuteAnalyzer';
+import { analyzeCommuteLocal, calculateFeederBuffer, createDepartureReminderIcs, formatWhatsAppSummary, parseClock } from '../src/services/commuteAnalyzer';
 
 const base = { origin: 'Bhandup', destination: 'CSMT', departure_time: '12:30 PM', buffer_minutes: 30, mode: 'All' as const };
 
@@ -54,4 +54,16 @@ test('creates a valid escaped ICS reminder at the recommended departure time', (
   assert.match(calendar, /BEGIN:VALARM\r\nTRIGGER:-PT15M/);
   assert.match(calendar, /END:VEVENT\r\nEND:VCALENDAR\r\n$/);
   for (const line of calendar.split('\r\n')) assert.ok(new TextEncoder().encode(line).length <= 75, `ICS content line exceeds 75 octets: ${line}`);
+});
+
+test('calculateFeederBuffer applies Mumbai rush-hour congestion buffers for BEST feeders', () => {
+  assert.equal(calculateFeederBuffer('398 Ltd', 9 * 60), 12);
+  assert.equal(calculateFeederBuffer('A-422', 18 * 60 + 30), 18);
+  assert.equal(calculateFeederBuffer('398 Ltd', 13 * 60), 0);
+
+  const peakResult = analyzeCommuteLocal({ ...base, departure_time: '09:00 AM', advisories_text: '' });
+  const bestReroute = peakResult.reroutes.find(r => r.type === 'BEST');
+  assert.ok(bestReroute);
+  assert.ok((bestReroute.peakBufferMins ?? 0) >= 10 && (bestReroute.peakBufferMins ?? 0) <= 18);
+  assert.equal(bestReroute.travelTimeMins, 55 + (bestReroute.peakBufferMins ?? 0));
 });
