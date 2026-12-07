@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analyzeCommuteLocal, calculateFeederBuffer, createDepartureReminderIcs, formatWhatsAppSummary, parseClock } from '../src/services/commuteAnalyzer';
+import { analyzeCommuteClient, analyzeCommuteLocal, calculateFeederBuffer, createDepartureReminderIcs, formatWhatsAppSummary, parseClock } from '../src/services/commuteAnalyzer';
 
 const base = { origin: 'Bhandup', destination: 'CSMT', departure_time: '12:30 PM', buffer_minutes: 30, mode: 'All' as const };
 
@@ -66,4 +66,58 @@ test('calculateFeederBuffer applies Mumbai rush-hour congestion buffers for BEST
   assert.ok(bestReroute);
   assert.ok((bestReroute.peakBufferMins ?? 0) >= 10 && (bestReroute.peakBufferMins ?? 0) <= 18);
   assert.equal(bestReroute.travelTimeMins, 55 + (bestReroute.peakBufferMins ?? 0));
+});
+
+test('rejects identical origin and destination with a descriptive validation error', () => {
+  assert.throws(
+    () => analyzeCommuteLocal({ ...base, origin: 'Bhandup', destination: ' bhandup ' }),
+    /origin and destination must be different/i,
+  );
+});
+
+test('falls back to local analyzer on 503 or network failure from /api/analyze', async t => {
+  const origFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = origFetch; });
+
+  for (const stub of [
+    async () => new Response('Service Unavailable', { status: 503 }),
+    async () => { throw new Error('ECONNREFUSED'); },
+  ]) {
+    globalThis.fetch = stub as typeof fetch;
+    const result = await analyzeCommuteClient({
+      origin: 'Bhandup',
+      destination: 'CSMT',
+      travelTime: '12:30 PM',
+      bufferMinutes: 30,
+      modeFilter: 'All',
+      advisoriesText: '[Central Line] Mega block between Matunga and Mulund from 11:00 AM to 03:00 PM.',
+      tone: 'casual',
+      useBackend: true,
+      backendBaseUrl: 'http://127.0.0.1:9999',
+    });
+    assert.equal(result.engineMode, 'fallback');
+    assert.equal(result.verdict, 'REROUTE NEEDED');
+    assert.equal(result.timeShifts.filter(o => o.isBestWindow).length, 1);
+  }
+});
+
+test('matches segment bounds accurately for reverse-order station inputs', () => {
+  const advisory = '[Central Line] Block between Matunga and Mulund from 12:00 PM to 01:00 PM.';
+  const forward = analyzeCommuteLocal({ ...base, origin: 'Bhandup', destination: 'CSMT', advisories_text: advisory });
+  const reverse = analyzeCommuteLocal({ ...base, origin: 'CSMT', destination: 'Bhandup', advisories_text: advisory });
+  assert.equal(forward.matchedAlerts.length, 1);
+  assert.equal(reverse.matchedAlerts.length, 1);
+});
+
+test('filters BEST feeder routes accurately in BEST mode', () => {
+  const result = analyzeCommuteLocal({
+    origin: 'Bhandup Station (W)',
+    destination: 'Powai IIT Main Gate',
+    departure_time: '09:00 AM',
+    mode: 'BEST',
+    advisories_text: '[BEST Bus] Route 398 diversion between Bhandup Station (W) and Powai IIT Main Gate from 08:30 AM to 10:00 AM.\n---\n[Central Line] Signal delay between Thane and Kalyan from 08:30 AM to 10:00 AM.',
+  });
+  assert.equal(result.matchedAlerts.length, 1);
+  assert.equal(result.matchedAlerts[0]?.corridor, 'BEST');
+  assert.ok(result.schedules.every(s => s.mode === 'BEST'));
 });
