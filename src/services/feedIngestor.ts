@@ -1,0 +1,219 @@
+import crypto from 'node:crypto';
+import {
+  FeedSnapshot,
+  NormalizedDisruption,
+  getCachedSnapshot,
+  setCachedSnapshot,
+} from './cacheStore.js';
+
+const CURATED_BASELINE: Omit<NormalizedDisruption, 'id' | 'hash' | 'updatedAt'>[] = [
+  {
+    corridor: 'Central',
+    originBounds: 'CSMT',
+    destinationBounds: 'Kalyan',
+    direction: 'UP',
+    trackType: 'FAST',
+    severity: 'HIGH',
+    timeWindow: '10:30 AM - 03:30 PM',
+    summary: 'Mega-block on Up Fast line between Matunga and Mulund; Up Fast locals diverted to Up Slow line.',
+    source: 'curated-baseline',
+  },
+  {
+    corridor: 'Harbour',
+    originBounds: 'CSMT',
+    destinationBounds: 'Panvel',
+    direction: 'BOTH',
+    trackType: 'ALL',
+    severity: 'MEDIUM',
+    timeWindow: '11:10 AM - 04:10 PM',
+    summary: 'Up & Down Harbour line services suspended between Vadala Road and Mankhurd for engineering block.',
+    source: 'curated-baseline',
+  },
+  {
+    corridor: 'BEST',
+    originBounds: 'Bhandup Station (W)',
+    destinationBounds: 'Kanjurmarg / Powai',
+    direction: 'BOTH',
+    trackType: 'ALL',
+    severity: 'LOW',
+    timeWindow: '08:30 AM - 11:00 AM',
+    summary: 'LBS Marg peak-hour congestion; BEST Route 398 Ltd & 496 Ltd running +12 mins behind schedule.',
+    source: 'curated-baseline',
+  },
+];
+
+export function computeAdvisoryHash(rawText: string, corridor: string, timeWindow: string): string {
+  const canonical = `${corridor.toLowerCase()}|${timeWindow.toLowerCase()}|${rawText
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim()}`;
+  return crypto.createHash('sha256').update(canonical).digest('hex');
+}
+
+function inferCorridor(text: string): NormalizedDisruption['corridor'] {
+  const t = text.toLowerCase();
+  if (t.includes('trans-harbour') || t.includes('thane-vashi') || t.includes('airoli')) return 'Trans-Harbour';
+  if (t.includes('harbour') || t.includes('panvel') || t.includes('vashi') || t.includes('vadala')) return 'Harbour';
+  if (t.includes('western') || t.includes('churchgate') || t.includes('virar') || t.includes('borivali')) return 'Western';
+  if (t.includes('best') || t.includes('bus') || t.includes('398') || t.includes('496')) return 'BEST';
+  return 'Central';
+}
+
+function inferDirection(text: string): NormalizedDisruption['direction'] {
+  const t = text.toLowerCase();
+  const hasUp = /\bup\b/.test(t);
+  const hasDown = /\bdown\b|\bdn\b/.test(t);
+  if (hasUp && !hasDown) return 'UP';
+  if (hasDown && !hasUp) return 'DOWN';
+  return 'BOTH';
+}
+
+function inferTrackType(text: string): NormalizedDisruption['trackType'] {
+  const t = text.toLowerCase();
+  const hasFast = t.includes('fast');
+  const hasSlow = t.includes('slow');
+  if (hasFast && !hasSlow) return 'FAST';
+  if (hasSlow && !hasFast) return 'SLOW';
+  return 'ALL';
+}
+
+function inferSeverity(text: string): NormalizedDisruption['severity'] {
+  const t = text.toLowerCase();
+  if (t.includes('suspended') || t.includes('mega block') || t.includes('mega-block') || t.includes('waterlogging')) {
+    return 'HIGH';
+  }
+  if (t.includes('diverted') || t.includes('delay') || t.includes('late')) {
+    return 'MEDIUM';
+  }
+  return 'LOW';
+}
+
+function extractTimeWindow(text: string): string {
+  const match = text.match(/(\d{1,2}[:.]\d{2}\s*(?:AM|PM|hrs)?\s*(?:-|to)\s*\d{1,2}[:.]\d{2}\s*(?:AM|PM|hrs)?)/i);
+  return match ? match[1].replace(/\s+/g, ' ').trim() : '06:00 AM - 11:59 PM';
+}
+
+export function normalizeRawAdvisory(rawText: string, source: string): NormalizedDisruption {
+  const cleanSummary = rawText.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+  const corridor = inferCorridor(cleanSummary);
+  const timeWindow = extractTimeWindow(cleanSummary);
+  const hash = computeAdvisoryHash(cleanSummary, corridor, timeWindow);
+
+  const defaultBounds: Record<NormalizedDisruption['corridor'], [string, string]> = {
+    Central: ['CSMT', 'Kalyan'],
+    Western: ['Churchgate', 'Virar'],
+    Harbour: ['CSMT', 'Panvel'],
+    'Trans-Harbour': ['Thane', 'Panvel'],
+    BEST: ['Bhandup', 'Kurla'],
+  };
+
+  return {
+    id: `adv-${hash.slice(0, 12)}`,
+    hash,
+    corridor,
+    originBounds: defaultBounds[corridor][0],
+    destinationBounds: defaultBounds[corridor][1],
+    direction: inferDirection(cleanSummary),
+    trackType: inferTrackType(cleanSummary),
+    severity: inferSeverity(cleanSummary),
+    timeWindow,
+    summary: cleanSummary.slice(0, 280),
+    source,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export function deduplicateDisruptions(items: NormalizedDisruption[]): NormalizedDisruption[] {
+  const seen = new Map<string, NormalizedDisruption>();
+  for (const item of items) {
+    if (!seen.has(item.hash)) {
+      seen.set(item.hash, item);
+    }
+  }
+  return Array.from(seen.values());
+}
+
+async function fetchUpstreamFeed(url: string): Promise<NormalizedDisruption[]> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3500);
+  try {
+    const res = await fetch(url, {
+      headers: { 'User-Agent': 'AURA-Commute-Intelligence/1.0' },
+      signal: controller.signal,
+    });
+    if (!res.ok) throw new Error(`Feed HTTP ${res.status}`);
+    const body = await res.text();
+
+    // Parse RSS <title>/<description> items or JSON array payloads
+    const items: NormalizedDisruption[] = [];
+    if (body.trim().startsWith('{') || body.trim().startsWith('[')) {
+      const parsed = JSON.parse(body);
+      const list = Array.isArray(parsed) ? parsed : parsed.items || parsed.alerts || [];
+      for (const entry of list) {
+        const text = typeof entry === 'string' ? entry : entry.summary || entry.title || entry.text;
+        if (text && /block|delay|divert|waterlog|local|train|best|late/i.test(text)) {
+          items.push(normalizeRawAdvisory(text, url));
+        }
+      }
+    } else {
+      const titleMatches = [...body.matchAll(/<title><!\[CDATA\[(.*?)\]\]><\/title>|<title>(.*?)<\/title>/gi)];
+      for (const m of titleMatches.slice(1, 15)) {
+        const text = (m[1] || m[2] || '').trim();
+        if (text && /block|delay|divert|waterlog|local|train|best|late/i.test(text)) {
+          items.push(normalizeRawAdvisory(text, url));
+        }
+      }
+    }
+    return items;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function runIngestionPipeline(extraRawAdvisories: string[] = []): Promise<FeedSnapshot> {
+  const feedUrls = (process.env.TRANSIT_FEED_URLS || '')
+    .split(',')
+    .map((u) => u.trim())
+    .filter(Boolean);
+
+  const collected: NormalizedDisruption[] = [];
+  let liveSucceeded = false;
+
+  for (const url of feedUrls) {
+    try {
+      const parsed = await fetchUpstreamFeed(url);
+      collected.push(...parsed);
+      liveSucceeded = true;
+    } catch {
+      // Continue to remaining feeds or baseline fallback
+    }
+  }
+
+  for (const raw of extraRawAdvisories) {
+    if (raw.trim()) {
+      collected.push(normalizeRawAdvisory(raw, 'manual-webhook'));
+    }
+  }
+
+  const now = new Date().toISOString();
+  const baselineNormalized: NormalizedDisruption[] = CURATED_BASELINE.map((b) => {
+    const hash = computeAdvisoryHash(b.summary, b.corridor, b.timeWindow);
+    return { ...b, id: `base-${hash.slice(0, 12)}`, hash, updatedAt: now };
+  });
+
+  const merged = deduplicateDisruptions([...collected, ...baselineNormalized]);
+  const snapshot: FeedSnapshot = {
+    disruptions: merged,
+    lastSyncedAt: now,
+    feedSourceStatus: liveSucceeded ? 'LIVE' : feedUrls.length > 0 ? 'DEGRADED' : 'CURATED_FALLBACK',
+  };
+
+  await setCachedSnapshot(snapshot);
+  return snapshot;
+}
+
+export async function getActiveDisruptionsSnapshot(): Promise<FeedSnapshot> {
+  const cached = await getCachedSnapshot();
+  if (cached) return cached;
+  return runIngestionPipeline();
+}

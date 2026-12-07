@@ -1,0 +1,15 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "crons": [
+    {
+      "path": "/api/ingest",
+      "schedule": "*/5 * * * *"
+    }
+  ],
+  "rewrites": [
+    { "source": "/api/health", "destination": "/api/health" },
+    { "source": "/api/analyze", "destination": "/api/analyze" },
+    { "source": "/api/ingest", "destination": "/api/ingest" },
+    { "source": "/((?!api/).*)", "destination": "/index.html" }
+  ]
+}
