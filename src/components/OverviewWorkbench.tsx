@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import { 
   ShieldAlert, 
   AlertTriangle, 
@@ -11,9 +11,12 @@ import {
   XCircle, 
   RefreshCw, 
   Sparkles,
-  ArrowRight
+  ArrowRight,
+  BookmarkPlus,
+  X
 } from 'lucide-react';
 import { SUNDAY_MEGA_BLOCK_PACK, WEEKDAY_PEAK_PACK } from '../services/commuteAnalyzer';
+import { loadAllPresets, saveCustomPreset, deleteCustomPreset, type CommutePreset } from '../data/presets';
 import { AnalysisResult, CommuteModeFilter, ScheduleRow } from '../types/commute';
 import { TripPlannerPanel } from './TripPlannerPanel';
 
@@ -58,12 +61,111 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
   selectedTrip,
   onSelectTrip,
 }) => {
+  const [presets, setPresets] = useState<CommutePreset[]>(() => loadAllPresets());
+  const [isSavingPreset, setIsSavingPreset] = useState(false);
+  const [newPresetName, setNewPresetName] = useState('');
+
+  const handleApplyPreset = (preset: CommutePreset) => {
+    setOrigin(preset.origin);
+    setDestination(preset.destination);
+    setTravelTime(preset.travelTime);
+    setBufferMinutes(preset.bufferMinutes);
+    setModeFilter(preset.modeFilter);
+  };
+
+  const handleSavePreset = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newPresetName.trim()) return;
+    const updated = saveCustomPreset({
+      label: newPresetName,
+      origin,
+      destination,
+      travelTime,
+      bufferMinutes,
+      modeFilter,
+    });
+    setPresets(updated);
+    setNewPresetName('');
+    setIsSavingPreset(false);
+  };
+
+  const handleDeletePreset = (id: string) => {
+    setPresets(deleteCustomPreset(id));
+  };
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 pb-12">
       
       {/* COLUMN 1 & 2: Trip Planner & Time Selector Experience (col-span-8) */}
       <section className="lg:col-span-8 space-y-6">
-        <div className="text-xs font-black text-slate-700 uppercase tracking-wider mb-1">TRIP PLANNER & TIME SELECTOR</div>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+          <div className="text-xs font-black text-slate-700 uppercase tracking-wider">TRIP PLANNER & TIME SELECTOR</div>
+          {!isSavingPreset ? (
+            <button
+              type="button"
+              onClick={() => setIsSavingPreset(true)}
+              className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition-colors flex items-center gap-1"
+            >
+              <BookmarkPlus className="w-3.5 h-3.5" />
+              <span>Save Current Route as Preset</span>
+            </button>
+          ) : (
+            <form onSubmit={handleSavePreset} className="flex items-center gap-1.5">
+              <input
+                type="text"
+                value={newPresetName}
+                onChange={e => setNewPresetName(e.target.value)}
+                placeholder="Preset name (e.g. Office Morning)"
+                className="text-xs px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                autoFocus
+              />
+              <button
+                type="submit"
+                className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white transition-colors"
+              >
+                Save
+              </button>
+              <button
+                type="button"
+                onClick={() => { setIsSavingPreset(false); setNewPresetName(''); }}
+                className="text-[11px] font-semibold px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors"
+              >
+                Cancel
+              </button>
+            </form>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {presets.map(preset => (
+            <div
+              key={preset.id}
+              className={`inline-flex items-center rounded-full border text-[11px] font-medium transition-colors ${
+                preset.isCustom
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                  : 'bg-slate-50 border-slate-200 text-slate-700'
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => handleApplyPreset(preset)}
+                className="px-2.5 py-1 hover:underline text-left"
+              >
+                {preset.label}
+              </button>
+              {preset.isCustom && (
+                <button
+                  type="button"
+                  onClick={() => handleDeletePreset(preset.id)}
+                  aria-label={`Delete preset ${preset.label}`}
+                  className="pr-2 pl-0.5 py-1 text-emerald-600 hover:text-rose-600 transition-colors"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
         <TripPlannerPanel
           origin={origin}
           setOrigin={setOrigin}
