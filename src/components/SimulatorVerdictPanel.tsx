@@ -265,9 +265,16 @@ export const SimulatorVerdictPanel: React.FC<SimulatorVerdictPanelProps> = ({
           <div className="space-y-2">
             {analysisResult.reroutes.map((reroute, idx) => (
               <div key={idx} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-800">{reroute.name}</span>
-                  <span className="font-mono text-[11px] text-sky-700 font-bold">{reroute.travelTimeMins}m (+{reroute.delayMins}m)</span>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="font-bold text-slate-800">{reroute.name}</span>
+                    {reroute.type === 'BEST' && (reroute.peakBufferMins ?? 0) > 0 && (
+                      <span className="px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 font-semibold text-[10px]">
+                        +{reroute.peakBufferMins}m Peak Buffer
+                      </span>
+                    )}
+                  </div>
+                  <span className="font-mono text-[11px] text-sky-700 font-bold shrink-0">{reroute.travelTimeMins}m (+{reroute.delayMins}m)</span>
                 </div>
                 <p className="text-[11px] text-slate-500">{reroute.tradeOff}</p>
               </div>
