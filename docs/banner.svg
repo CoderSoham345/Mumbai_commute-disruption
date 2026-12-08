@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="340" viewBox="0 0 1200 340" role="img" aria-labelledby="title desc">
+  <title id="title">AURA Commute Intelligence</title>
+  <desc id="desc">Mumbai suburban railway route schematic showing Thane, Bhandup, Kurla, Dadar and CSMT.</desc>
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#101b35"/>
+      <stop offset="100%" stop-color="#172e4d"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="340" rx="26" fill="url(#background)"/>
+  <circle cx="1060" cy="65" r="150" fill="#36d1dc" opacity=".07"/>
+  <circle cx="1120" cy="280" r="190" fill="#5b8cff" opacity=".08"/>
+  <text x="72" y="105" fill="#8be9f0" font-family="Arial,sans-serif" font-size="20" font-weight="700" letter-spacing="5">MUMBAI TRANSIT • REAL-TIME INSIGHTS</text>
+  <text x="68" y="178" fill="#ffffff" font-family="Arial,sans-serif" font-size="62" font-weight="800">AURA</text>
+  <text x="72" y="220" fill="#dce8f7" font-family="Arial,sans-serif" font-size="25">COMMUTE INTELLIGENCE</text>
+  <text x="72" y="270" fill="#a9bdd7" font-family="Arial,sans-serif" font-size="16">Plan smarter. Navigate Mumbai with confidence.</text>
+  <g transform="translate(600 0)">
+    <path d="M55 105 H510" stroke="#36d1dc" stroke-width="7" stroke-linecap="round"/>
+    <g fill="#172e4d" stroke="#8be9f0" stroke-width="5">
+      <circle cx="75" cy="105" r="11"/>
+      <circle cx="180" cy="105" r="11"/>
+      <circle cx="285" cy="105" r="11"/>
+      <circle cx="390" cy="105" r="11"/>
+      <circle cx="495" cy="105" r="11"/>
+    </g>
+    <g fill="#ffffff" font-family="Arial,sans-serif" font-size="17" font-weight="600" text-anchor="middle">
+      <text x="75" y="75">Thane</text>
+      <text x="180" y="75">Bhandup</text>
+      <text x="285" y="75">Kurla</text>
+      <text x="390" y="75">Dadar</text>
+      <text x="495" y="75">CSMT</text>
+    </g>
+    <text x="275" y="180" fill="#a9bdd7" font-family="Arial,sans-serif" font-size="14" text-anchor="middle">CENTRAL • HARBOUR • TRANS-HARBOUR</text>
+    <path d="M55 220 H510" stroke="#5b8cff" stroke-width="5" stroke-linecap="round"/>
+    <g fill="#5b8cff" stroke="#d5e1ff" stroke-width="3">
+      <circle cx="75" cy="220" r="9"/>
+      <circle cx="180" cy="220" r="9"/>
+      <circle cx="285" cy="220" r="9"/>
+      <circle cx="390" cy="220" r="9"/>
+      <circle cx="495" cy="220" r="9"/>
+    </g>
+  </g>
+</svg>
