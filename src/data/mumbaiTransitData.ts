@@ -3,7 +3,18 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { StationNode, TransitLine, BestBusRoute } from '../types/commute';
+import { StationNode, TransitLine, BestBusRoute, CorridorType } from '../types/commute';
+
+const FAST_STOPS = new Set([
+  'CSMT', 'Byculla', 'Dadar', 'Kurla', 'Ghatkopar', 'Vikhroli', 'Bhandup', 'Mulund', 'Thane', 'Diva', 'Dombivli', 'Kalyan',
+  'Churchgate', 'Mumbai Central', 'Bandra', 'Andheri', 'Borivali', 'Bhayandar', 'Vasai Road', 'Virar',
+]);
+
+export interface StationTopologyMeta {
+  index: number;
+  corridor: CorridorType;
+  tracks: ('FAST' | 'SLOW')[];
+}
 
 export const CORRIDOR_STATIONS: Record<string, string[]> = {
   'Central Line': [
@@ -30,6 +41,25 @@ export const CORRIDOR_STATIONS: Record<string, string[]> = {
     'Bandra Station (W) Depot', 'Andheri Station (E) Agarkar Chowk', 'Worli Depot', 'Colaba Bus Station'
   ]
 };
+
+export const STATION_TOPOLOGY: Record<string, StationTopologyMeta> = {};
+for (const [lineName, stations] of Object.entries(CORRIDOR_STATIONS)) {
+  const corridor: CorridorType = lineName.startsWith('Central')
+    ? 'Central'
+    : lineName.startsWith('Western')
+      ? 'Western'
+      : lineName.startsWith('Harbour')
+        ? 'Harbour'
+        : 'BEST';
+  stations.forEach((station, index) => {
+    const key = `${corridor}:${station.toLowerCase()}`;
+    STATION_TOPOLOGY[key] = {
+      index,
+      corridor,
+      tracks: FAST_STOPS.has(station) ? ['FAST', 'SLOW'] : ['SLOW'],
+    };
+  });
+}
 
 export const SCHEMATIC_NODES: StationNode[] = [
   // Central Line (Blue)

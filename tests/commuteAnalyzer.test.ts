@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analyzeCommuteClient, analyzeCommuteLocal, calculateFeederBuffer, createDepartureReminderIcs, formatWhatsAppSummary, parseClock } from '../src/services/commuteAnalyzer';
+import { analyzeCommuteClient, analyzeCommuteLocal, calculateFeederBuffer, createDepartureReminderIcs, formatWhatsAppSummary, inferTripDirection, parseClock } from '../src/services/commuteAnalyzer';
 
 const base = { origin: 'Bhandup', destination: 'CSMT', departure_time: '12:30 PM', buffer_minutes: 30, mode: 'All' as const };
 
@@ -120,4 +120,25 @@ test('filters BEST feeder routes accurately in BEST mode', () => {
   assert.equal(result.matchedAlerts.length, 1);
   assert.equal(result.matchedAlerts[0]?.corridor, 'BEST');
   assert.ok(result.schedules.every(s => s.mode === 'BEST'));
+});
+
+test('filters reverse-direction blocks and supports Fast/Slow track filtering', () => {
+  assert.equal(inferTripDirection('Bhandup', 'CSMT', 'Central'), 'UP');
+  assert.equal(inferTripDirection('CSMT', 'Kalyan', 'Central'), 'DOWN');
+
+  const upFastBlock = '[Central Line] UP Fast mega block between Matunga and Mulund from 12:00 PM to 01:00 PM.';
+  // DOWN traveler (CSMT -> Kalyan) must ignore UP-only block
+  const downTrip = analyzeCommuteLocal({ ...base, origin: 'CSMT', destination: 'Kalyan', advisories_text: upFastBlock });
+  assert.equal(downTrip.matchedAlerts.length, 0);
+  assert.equal(downTrip.filteredAlerts[0]?.ignoreReason, 'Reverse Direction');
+
+  // UP Fast traveler (Bhandup -> CSMT) matches UP Fast block and gets Fast-to-Slow diversion guidance
+  const upFastTrip = analyzeCommuteLocal({ ...base, trackPreference: 'FAST', advisories_text: upFastBlock });
+  assert.equal(upFastTrip.matchedAlerts.length, 1);
+  assert.match(upFastTrip.alternativeAction, /Slow/i);
+
+  // UP Slow traveler filters out Fast-only block
+  const upSlowTrip = analyzeCommuteLocal({ ...base, trackPreference: 'SLOW', advisories_text: upFastBlock });
+  assert.equal(upSlowTrip.matchedAlerts.length, 0);
+  assert.equal(upSlowTrip.filteredAlerts[0]?.ignoreReason, 'Other Track');
 });
