@@ -74,6 +74,9 @@ export function calculateFeederBuffer(routeId: string, departureMinutes: number)
 
 export interface AnalyzeInput { origin: string; destination: string; departure_time: string; buffer_minutes?: number; mode?: CommuteModeFilter; advisories_text?: string; tone?: 'casual' | 'formal'; }
 export function analyzeCommuteLocal(request: AnalyzeInput): AnalysisResult {
+  if (request.origin.trim().toLowerCase() === request.destination.trim().toLowerCase()) {
+    throw new Error('origin and destination must be different');
+  }
   const dep = parseClock(request.departure_time);
   if (dep === null) throw new Error('departure_time must use HH:MM AM/PM format');
   const buffer = request.buffer_minutes ?? 30;
