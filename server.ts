@@ -15,11 +15,15 @@ export function createApp() {
     if (b.buffer_minutes !== undefined && (!Number.isInteger(b.buffer_minutes) || b.buffer_minutes < 0 || b.buffer_minutes > 240)) return res.status(400).json({ error: 'buffer_minutes must be an integer from 0 to 240' });
     if (b.mode !== undefined && !['All', 'Train', 'BEST'].includes(b.mode)) return res.status(400).json({ error: 'mode must be All, Train, or BEST' });
     if (b.advisories_text !== undefined && typeof b.advisories_text !== 'string') return res.status(400).json({ error: 'advisories_text must be a string' });
-    const input: AnalyzeInput = { origin: b.origin.trim(), destination: b.destination.trim(), departure_time: normalizedDepartureTime, buffer_minutes: b.buffer_minutes ?? 30, mode: b.mode ?? 'All', advisories_text: b.advisories_text ?? '', tone: b.tone === 'formal' ? 'formal' : 'casual' };
+    const allowedCorridors = new Set(['Central', 'Western', 'Harbour', 'Trans-Harbour', 'BEST', 'General']);
+    if (b.corridors !== undefined && (!Array.isArray(b.corridors) || b.corridors.length === 0 || b.corridors.some((c: unknown) => typeof c !== 'string' || !allowedCorridors.has(c)))) {
+      return res.status(400).json({ error: 'corridors must be a non-empty array of valid corridor names' });
+    }
+    const input: AnalyzeInput = { origin: b.origin.trim(), destination: b.destination.trim(), departure_time: normalizedDepartureTime, buffer_minutes: b.buffer_minutes ?? 30, mode: b.mode ?? 'All', advisories_text: b.advisories_text ?? '', tone: b.tone === 'formal' ? 'formal' : 'casual', corridors: b.corridors };
     try {
       const result = analyzeCommuteLocal(input);
-      const { matchedAlerts, filteredAlerts, timeShifts, reroutes, statusPingMessage, mapAlerts, ...rest } = result;
-      res.json({ ...rest, departureTime: normalizedDepartureTime, matched_alerts: matchedAlerts, filtered_noise: filteredAlerts, time_shift_options: timeShifts, reroute_options: reroutes, status_ping: input.tone === 'formal' ? statusPingMessage.formal : statusPingMessage.casual, map_alerts: mapAlerts });
+      const { matchedAlerts, filteredAlerts, timeShifts, reroutes, statusPingMessage, mapAlerts, interchangeHub, transferBufferMins, legs, ...rest } = result;
+      res.json({ ...rest, departureTime: normalizedDepartureTime, interchange_hub: interchangeHub, transfer_buffer_mins: transferBufferMins, legs, matched_alerts: matchedAlerts, filtered_noise: filteredAlerts, time_shift_options: timeShifts, reroute_options: reroutes, status_ping: input.tone === 'formal' ? statusPingMessage.formal : statusPingMessage.casual, map_alerts: mapAlerts });
     } catch (error) { res.status(400).json({ error: error instanceof Error ? error.message : 'Invalid analysis request' }); }
   });
   return app;

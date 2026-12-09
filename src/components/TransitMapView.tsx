@@ -144,14 +144,26 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
             {SCHEMATIC_NODES.map((node) => {
               const isOrig = node.name.toLowerCase() === origin.toLowerCase();
               const isDest = node.name.toLowerCase() === destination.toLowerCase();
+              const isTransferHub = Boolean(node.isTransfer);
 
               return (
                 <g key={node.id}>
+                  {isTransferHub && (
+                    <circle
+                      cx={node.x}
+                      cy={node.y}
+                      r={10}
+                      fill="none"
+                      stroke="#f59e0b"
+                      strokeWidth="2"
+                      strokeDasharray="3 2"
+                    />
+                  )}
                   <circle
                     cx={node.x}
                     cy={node.y}
-                    r={isOrig || isDest ? 9 : 4}
-                    fill={isOrig ? '#22c55e' : isDest ? '#a855f7' : '#64748b'}
+                    r={isOrig || isDest ? 9 : isTransferHub ? 6 : 4}
+                    fill={isOrig ? '#22c55e' : isDest ? '#a855f7' : isTransferHub ? '#f59e0b' : '#64748b'}
                     stroke="#ffffff"
                     strokeWidth="2"
                   />

@@ -1,4 +1,4 @@
-import type { AnalysisResult, ScheduleRow, CommuteModeFilter, SeverityType, CorridorType } from '../types/commute';
+import type { AnalysisResult, ScheduleRow, CommuteModeFilter, SeverityType, CorridorType, InterchangeLeg } from '../types/commute';
 import { BEST_BUS_ROUTES, CORRIDOR_STATIONS, SUNDAY_MEGA_BLOCK_PACK, WEEKDAY_PEAK_PACK } from '../data/mumbaiTransitData';
 
 export { CORRIDOR_STATIONS, SUNDAY_MEGA_BLOCK_PACK, WEEKDAY_PEAK_PACK };
@@ -72,7 +72,57 @@ export function calculateFeederBuffer(routeId: string, departureMinutes: number)
   return ROUTE_PEAK_BUFFERS[routeId] ?? 10;
 }
 
-export interface AnalyzeInput { origin: string; destination: string; departure_time: string; buffer_minutes?: number; mode?: CommuteModeFilter; advisories_text?: string; tone?: 'casual' | 'formal'; }
+export const INTERCHANGE_GRAPH: Record<string, { corridors: CorridorType[]; transferBufferMins: number }> = {
+  Dadar: { corridors: ['Central', 'Western'], transferBufferMins: 10 },
+  Kurla: { corridors: ['Central', 'Harbour'], transferBufferMins: 8 },
+  Thane: { corridors: ['Central', 'Trans-Harbour'], transferBufferMins: 9 },
+  'Wadala Road': { corridors: ['Harbour'], transferBufferMins: 8 },
+  'Sandhurst Road': { corridors: ['Central', 'Harbour'], transferBufferMins: 8 },
+};
+
+export function resolveInterchangeRoute(
+  origin: string,
+  destination: string,
+  explicitCorridors?: CorridorType[],
+): { interchangeHub?: string; transferBufferMins: number; legs: InterchangeLeg[] } {
+  const originCorridors = explicitCorridors?.length
+    ? [explicitCorridors[0]]
+    : (stationCorridors.get(origin.toLowerCase()) ?? []);
+  const destinationCorridors = explicitCorridors && explicitCorridors.length > 1
+    ? [explicitCorridors[explicitCorridors.length - 1]]
+    : (stationCorridors.get(destination.toLowerCase()) ?? []);
+
+  const shared = originCorridors.filter((c) => destinationCorridors.includes(c));
+  if (shared.length > 0 && (!explicitCorridors || explicitCorridors.length <= 1)) {
+    return {
+      transferBufferMins: 0,
+      legs: [{ corridor: shared[0], from: origin, to: destination }],
+    };
+  }
+
+  for (const [hub, meta] of Object.entries(INTERCHANGE_GRAPH)) {
+    const leg1Corridor = originCorridors.find((c) => meta.corridors.includes(c));
+    const leg2Corridor = destinationCorridors.find((c) => meta.corridors.includes(c));
+    if (leg1Corridor && leg2Corridor && leg1Corridor !== leg2Corridor) {
+      return {
+        interchangeHub: hub,
+        transferBufferMins: meta.transferBufferMins,
+        legs: [
+          { corridor: leg1Corridor, from: origin, to: hub, transferBufferMins: meta.transferBufferMins },
+          { corridor: leg2Corridor, from: hub, to: destination },
+        ],
+      };
+    }
+  }
+
+  const fallbackCorridor = originCorridors[0] ?? destinationCorridors[0] ?? 'Central';
+  return {
+    transferBufferMins: 0,
+    legs: [{ corridor: fallbackCorridor, from: origin, to: destination }],
+  };
+}
+
+export interface AnalyzeInput { origin: string; destination: string; departure_time: string; buffer_minutes?: number; mode?: CommuteModeFilter; advisories_text?: string; tone?: 'casual' | 'formal'; corridors?: CorridorType[]; }
 export function analyzeCommuteLocal(request: AnalyzeInput): AnalysisResult {
   if (request.origin.trim().toLowerCase() === request.destination.trim().toLowerCase()) {
     throw new Error('origin and destination must be different');
@@ -86,10 +136,8 @@ export function analyzeCommuteLocal(request: AnalyzeInput): AnalysisResult {
   const chunks = raw.split(/\n\s*\n|\n?---\n?/).map(s => s.trim()).filter(Boolean);
   const matchedAlerts: AnalysisResult['matchedAlerts'] = [];
   const filteredAlerts: AnalysisResult['filteredAlerts'] = [];
-  const originCorridors = stationCorridors.get(request.origin.toLowerCase()) ?? [];
-  const destinationCorridors = stationCorridors.get(request.destination.toLowerCase()) ?? [];
-  const sharedCorridors = originCorridors.filter(c => destinationCorridors.includes(c));
-  const routeCorridors = new Set(sharedCorridors.length ? sharedCorridors : [...originCorridors, ...destinationCorridors]);
+  const routePlan = resolveInterchangeRoute(request.origin, request.destination, request.corridors);
+  const routeCorridors = new Set(routePlan.legs.map((leg) => leg.corridor));
   for (const [i, text] of chunks.entries()) {
     const corridor = inferCorridor(text), window = extractWindow(text), segment = segmentFor(text);
     const item = { id: `adv-${i + 1}`, rawText: text, corridor, severity: inferSeverity(text), affectedSegment: segment ?? { from: '', to: '' }, timeWindow: { start: window?.start ?? '', end: window?.end ?? '', isSpecified: Boolean(window) }, summary: text.slice(0, 120) };
@@ -103,7 +151,10 @@ export function analyzeCommuteLocal(request: AnalyzeInput): AnalysisResult {
     if (!reason && corridor !== 'BEST' && routeCorridors.size && !routeCorridors.has(corridor)) reason = 'Different Corridor';
     if (!reason && segment && request.destination) {
       const fromIdx = stationIndex(segment.from, corridor), toIdx = stationIndex(segment.to, corridor);
-      const originIdx = stationIndex(request.origin, corridor), destIdx = stationIndex(request.destination, corridor);
+      const matchingLeg = routePlan.legs.find((leg) => leg.corridor === corridor);
+      const legOrigin = matchingLeg?.from ?? request.origin;
+      const legDest = matchingLeg?.to ?? request.destination;
+      const originIdx = stationIndex(legOrigin, corridor), destIdx = stationIndex(legDest, corridor);
       if (fromIdx >= 0 && toIdx >= 0 && originIdx >= 0 && destIdx >= 0) {
         const lowRoute = Math.min(originIdx, destIdx), highRoute = Math.max(originIdx, destIdx);
         const lowAlert = Math.min(fromIdx, toIdx), highAlert = Math.max(fromIdx, toIdx);
@@ -114,7 +165,7 @@ export function analyzeCommuteLocal(request: AnalyzeInput): AnalysisResult {
     else matchedAlerts.push({ ...item, isRelevant: true, matchReason: `${corridor} corridor and travel window match ${request.origin} → ${request.destination}` });
   }
   const impacted = matchedAlerts.length > 0;
-  const timeShifts = [-20, 0, 20, 45].map((offset, i) => ({ label: ['Leave 20 mins earlier', 'Leave at selected time', 'Leave 20 mins later', 'Leave 45 mins later'][i], offsetMinutes: offset, departureTime: formatClock(dep + offset), arrivalTime: formatClock(dep + offset + 50 + (impacted && i === 1 ? 25 : 0)), delayMins: impacted && i === 1 ? 25 : 0, status: impacted && i === 1 ? 'Hits Block' as const : 'Avoids Block' as const, isBestWindow: false }));
+  const timeShifts = [-20, 0, 20, 45].map((offset, i) => ({ label: ['Leave 20 mins earlier', 'Leave at selected time', 'Leave 20 mins later', 'Leave 45 mins later'][i], offsetMinutes: offset, departureTime: formatClock(dep + offset), arrivalTime: formatClock(dep + offset + 50 + routePlan.transferBufferMins + (impacted && i === 1 ? 25 : 0)), delayMins: impacted && i === 1 ? 25 : 0, status: impacted && i === 1 ? 'Hits Block' as const : 'Avoids Block' as const, isBestWindow: false }));
   const best = timeShifts.find(o => o.status === 'Avoids Block') ?? timeShifts[0]; best.isBestWindow = true;
   const schedules: ScheduleRow[] = [];
   if (mode !== 'BEST') for (let i = 0; i < 4; i++) {
@@ -129,7 +180,7 @@ export function analyzeCommuteLocal(request: AnalyzeInput): AnalysisResult {
   ];
   const verdict = impacted ? 'REROUTE NEEDED' as const : 'NO IMPACT' as const;
   const ping = impacted ? `Commute ${request.origin} to ${request.destination}: disruption detected. Consider a reroute.` : `Commute ${request.origin} to ${request.destination}: no matching disruption found.`;
-  return { verdict, estimatedDelay: impacted ? '+25m' : '0 mins', matchedCount: matchedAlerts.length, filteredCount: filteredAlerts.length, explanation: impacted ? `${matchedAlerts.length} advisory matches the route and departure window.` : 'No advisory matches this route and departure window.', alternativeAction: impacted ? 'Consider Fast Local or a BEST alternative.' : 'Proceed as planned.', matchedAlerts, filteredAlerts, schedules, mapAlerts: matchedAlerts.map(a => ({ from: a.affectedSegment.from, to: a.affectedSegment.to, corridor: a.corridor, severity: a.severity })), timeShifts, reroutes: rerouteOptions, statusPingMessage: { casual: ping, formal: ping }, engineMode: 'Backend API' };
+  return { verdict, estimatedDelay: impacted ? '+25m' : '0 mins', matchedCount: matchedAlerts.length, filteredCount: filteredAlerts.length, explanation: impacted ? `${matchedAlerts.length} advisory matches the route and departure window.` : 'No advisory matches this route and departure window.', alternativeAction: impacted ? 'Consider Fast Local or a BEST alternative.' : 'Proceed as planned.', matchedAlerts, filteredAlerts, schedules, mapAlerts: matchedAlerts.map(a => ({ from: a.affectedSegment.from, to: a.affectedSegment.to, corridor: a.corridor, severity: a.severity })), timeShifts, reroutes: rerouteOptions, statusPingMessage: { casual: ping, formal: ping }, interchangeHub: routePlan.interchangeHub, transferBufferMins: routePlan.transferBufferMins, legs: routePlan.legs, engineMode: 'Backend API' };
 }
 
 export async function analyzeCommuteClient(input: { origin: string; destination: string; travelTime: string; bufferMinutes: number; modeFilter: CommuteModeFilter; advisoriesText: string; tone: 'casual' | 'formal'; useBackend: boolean; backendBaseUrl: string }): Promise<AnalysisResult> {

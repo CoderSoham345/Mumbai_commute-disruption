@@ -115,6 +115,13 @@ export interface AnalyzeRequest {
   backendBaseUrl: string;
 }
 
+export interface InterchangeLeg {
+  corridor: CorridorType;
+  from: string;
+  to: string;
+  transferBufferMins?: number;
+}
+
 export interface AnalysisResult {
   verdict: VerdictLevel;
   estimatedDelay: string;
@@ -132,5 +139,8 @@ export interface AnalysisResult {
     casual: string;
     formal: string;
   };
+  interchangeHub?: string;
+  transferBufferMins?: number;
+  legs?: InterchangeLeg[];
   engineMode: 'Client Preview' | 'Backend API' | 'fallback';
 }
