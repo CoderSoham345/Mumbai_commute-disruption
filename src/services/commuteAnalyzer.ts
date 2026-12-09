@@ -72,6 +72,27 @@ export function calculateFeederBuffer(routeId: string, departureMinutes: number)
   return ROUTE_PEAK_BUFFERS[routeId] ?? 10;
 }
 
+export function isWithinTravelWindow(
+  depMinutes: number,
+  bufferMinutes: number,
+  startMinutes: number,
+  endMinutes: number,
+): boolean {
+  const dep = ((depMinutes % 1440) + 1440) % 1440;
+  const from = dep - bufferMinutes;
+  const to = dep + bufferMinutes;
+  const normalizedEnd = endMinutes < startMinutes ? endMinutes + 1440 : endMinutes;
+
+  for (const offset of [-1440, 0, 1440]) {
+    const winStart = startMinutes + offset;
+    const winEnd = normalizedEnd + offset;
+    if (from <= winEnd && to >= winStart) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export interface AnalyzeInput { origin: string; destination: string; departure_time: string; buffer_minutes?: number; mode?: CommuteModeFilter; advisories_text?: string; tone?: 'casual' | 'formal'; }
 export function analyzeCommuteLocal(request: AnalyzeInput): AnalysisResult {
   if (request.origin.trim().toLowerCase() === request.destination.trim().toLowerCase()) {
@@ -96,8 +117,7 @@ export function analyzeCommuteLocal(request: AnalyzeInput): AnalysisResult {
     let reason: string | null = null;
     if (window) {
       const a = parseClock(window.start)!, b = parseClock(window.end)!;
-      const from = Math.max(0, dep - buffer), to = dep + buffer;
-      if (!(from <= b && to >= a)) reason = 'Outside Travel Window';
+      if (!isWithinTravelWindow(dep, buffer, a, b)) reason = 'Outside Travel Window';
     }
     if (!reason && mode === 'Train' && corridor === 'BEST' || !reason && mode === 'BEST' && corridor !== 'BEST') reason = 'Different Corridor';
     if (!reason && corridor !== 'BEST' && routeCorridors.size && !routeCorridors.has(corridor)) reason = 'Different Corridor';
@@ -198,7 +218,10 @@ export function createDepartureReminderIcs(input: ShareSummaryInput & { eventDat
   ].join('\n');
   return [
     'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Mumbai Commute Disruption//Departure Reminder//EN', 'CALSCALE:GREGORIAN',
-    'BEGIN:VEVENT', `UID:${uid}`, `DTSTAMP:${stamp}`, `DTSTART:${icsLocalDateTime(start)}`, `DTEND:${icsLocalDateTime(end)}`,
+    'BEGIN:VTIMEZONE', 'TZID:Asia/Kolkata',
+    'BEGIN:STANDARD', 'DTSTART:19700101T000000', 'TZOFFSETFROM:+0530', 'TZOFFSETTO:+0530', 'TZNAME:IST', 'END:STANDARD',
+    'END:VTIMEZONE',
+    'BEGIN:VEVENT', `UID:${uid}`, `DTSTAMP:${stamp}`, `DTSTART;TZID=Asia/Kolkata:${icsLocalDateTime(start)}`, `DTEND;TZID=Asia/Kolkata:${icsLocalDateTime(end)}`,
     `SUMMARY:${escapeIcsText(`Depart: ${input.origin} to ${input.destination}`)}`,
     `DESCRIPTION:${escapeIcsText(description)}`,
     'BEGIN:VALARM', 'TRIGGER:-PT15M', 'ACTION:DISPLAY', 'DESCRIPTION:Time to leave for your commute', 'END:VALARM',

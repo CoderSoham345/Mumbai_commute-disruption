@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analyzeCommuteClient, analyzeCommuteLocal, calculateFeederBuffer, createDepartureReminderIcs, formatWhatsAppSummary, parseClock } from '../src/services/commuteAnalyzer';
+import { analyzeCommuteClient, analyzeCommuteLocal, calculateFeederBuffer, createDepartureReminderIcs, formatWhatsAppSummary, isWithinTravelWindow, parseClock } from '../src/services/commuteAnalyzer';
 
 const base = { origin: 'Bhandup', destination: 'CSMT', departure_time: '12:30 PM', buffer_minutes: 30, mode: 'All' as const };
 
@@ -47,8 +47,10 @@ test('creates a valid escaped ICS reminder at the recommended departure time', (
     disruptionReason: 'Block; signal delay', eventDate: new Date(2026, 11, 3, 0, 0, 0),
   });
   assert.match(calendar, /^BEGIN:VCALENDAR\r\nVERSION:2\.0/);
-  assert.match(calendar, /DTSTART:20261203T084500/);
-  assert.match(calendar, /DTEND:20261203T090000/);
+  assert.match(calendar, /BEGIN:VTIMEZONE\r\nTZID:Asia\/Kolkata/);
+  assert.match(calendar, /TZOFFSETFROM:\+0530/);
+  assert.match(calendar, /DTSTART;TZID=Asia\/Kolkata:20261203T084500/);
+  assert.match(calendar, /DTEND;TZID=Asia\/Kolkata:20261203T090000/);
   assert.match(calendar, /SUMMARY:Depart: Bhandup\\, West to CSMT/);
   assert.match(calendar, /Disruption: Block\\; signal delay/);
   assert.match(calendar, /BEGIN:VALARM\r\nTRIGGER:-PT15M/);
@@ -66,6 +68,20 @@ test('calculateFeederBuffer applies Mumbai rush-hour congestion buffers for BEST
   assert.ok(bestReroute);
   assert.ok((bestReroute.peakBufferMins ?? 0) >= 10 && (bestReroute.peakBufferMins ?? 0) <= 18);
   assert.equal(bestReroute.travelTimeMins, 55 + (bestReroute.peakBufferMins ?? 0));
+});
+
+test('handles midnight wrap-around blocks for late-night and post-midnight departures', () => {
+  const start = parseClock('11:30 PM')!;
+  const end = parseClock('01:30 AM')!;
+  assert.equal(isWithinTravelWindow(parseClock('11:50 PM')!, 15, start, end), true);
+  assert.equal(isWithinTravelWindow(parseClock('12:15 AM')!, 15, start, end), true);
+  assert.equal(isWithinTravelWindow(parseClock('03:00 PM')!, 30, start, end), false);
+
+  const advisory = '[Central Line] Night maintenance block between Matunga and Mulund from 11:30 PM to 01:30 AM.';
+  const preMidnight = analyzeCommuteLocal({ ...base, departure_time: '11:50 PM', buffer_minutes: 15, advisories_text: advisory });
+  const postMidnight = analyzeCommuteLocal({ ...base, departure_time: '12:15 AM', buffer_minutes: 15, advisories_text: advisory });
+  assert.equal(preMidnight.matchedCount, 1);
+  assert.equal(postMidnight.matchedCount, 1);
 });
 
 test('rejects identical origin and destination with a descriptive validation error', () => {
