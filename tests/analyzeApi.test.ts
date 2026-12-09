@@ -64,3 +64,39 @@ test('POST /api/analyze rejects genuinely invalid clock values', async t => {
     assert.equal(response.status, 400);
   }
 });
+
+test('POST /api/analyze supports multi-corridor interchange trips and validates corridors', async t => {
+  const server = createApp().listen(0);
+  await new Promise<void>(resolve => server.once('listening', resolve));
+  t.after(() => server.close());
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Expected TCP server address');
+  const root = `http://127.0.0.1:${address.port}`;
+
+  const validRes = await fetch(`${root}/api/analyze`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      origin: 'Andheri',
+      destination: 'Bhandup',
+      departure_time: '12:30 PM',
+      corridors: ['Western', 'Central'],
+    }),
+  });
+  assert.equal(validRes.status, 200);
+  const data = await validRes.json();
+  assert.equal(data.interchange_hub, 'Dadar');
+  assert.equal(data.legs.length, 2);
+
+  const badRes = await fetch(`${root}/api/analyze`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      origin: 'Andheri',
+      destination: 'Bhandup',
+      departure_time: '12:30 PM',
+      corridors: ['InvalidLine'],
+    }),
+  });
+  assert.equal(badRes.status, 400);
+});

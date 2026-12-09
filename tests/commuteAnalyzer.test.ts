@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analyzeCommuteClient, analyzeCommuteLocal, calculateFeederBuffer, createDepartureReminderIcs, formatWhatsAppSummary, parseClock } from '../src/services/commuteAnalyzer';
+import { analyzeCommuteClient, analyzeCommuteLocal, calculateFeederBuffer, createDepartureReminderIcs, formatWhatsAppSummary, parseClock, resolveInterchangeRoute } from '../src/services/commuteAnalyzer';
 
 const base = { origin: 'Bhandup', destination: 'CSMT', departure_time: '12:30 PM', buffer_minutes: 30, mode: 'All' as const };
 
@@ -120,4 +120,24 @@ test('filters BEST feeder routes accurately in BEST mode', () => {
   assert.equal(result.matchedAlerts.length, 1);
   assert.equal(result.matchedAlerts[0]?.corridor, 'BEST');
   assert.ok(result.schedules.every(s => s.mode === 'BEST'));
+});
+
+test('splits cross-corridor interchange trips via Dadar and evaluates disruptions per leg', () => {
+  const route = resolveInterchangeRoute('Andheri', 'Bhandup');
+  assert.equal(route.interchangeHub, 'Dadar');
+  assert.equal(route.transferBufferMins, 10);
+  assert.equal(route.legs.length, 2);
+  assert.deepEqual(route.legs.map(l => l.corridor), ['Western', 'Central']);
+
+  const advisories = [
+    '[Western Line] Signal delay between Bandra and Andheri from 12:00 PM to 01:00 PM.',
+    '[Central Line] Track maintenance between Dadar and Bhandup from 12:00 PM to 01:00 PM.',
+    '[Central Line] Block between Thane and Kalyan from 12:00 PM to 01:00 PM.',
+  ].join('\n---\n');
+
+  const analysis = analyzeCommuteLocal({ ...base, origin: 'Andheri', destination: 'Bhandup', advisories_text: advisories });
+  assert.equal(analysis.interchangeHub, 'Dadar');
+  assert.equal(analysis.legs?.length, 2);
+  assert.equal(analysis.matchedAlerts.length, 2);
+  assert.ok(analysis.filteredAlerts.some(a => a.ignoreReason === 'Beyond Destination'));
 });
