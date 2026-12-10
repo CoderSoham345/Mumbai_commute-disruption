@@ -271,7 +271,7 @@ export const SimulatorVerdictPanel: React.FC<SimulatorVerdictPanelProps> = ({
               </div>
             </div>
             <span className="rounded-full border border-amber-300 bg-white px-2 py-1 text-[9px] font-bold text-amber-800">
-              CURATED DEMO � NOT LIVE
+              CURATED DEMO Â· NOT LIVE
             </span>
           </div>
 
@@ -281,7 +281,7 @@ export const SimulatorVerdictPanel: React.FC<SimulatorVerdictPanelProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-black text-slate-900">{advisory.station}</span>
                   <span className="text-[10px] font-semibold text-amber-800">
-                    {advisory.activeWindow.start} � {advisory.activeWindow.end}
+                    {advisory.activeWindow.start} â€“ {advisory.activeWindow.end}
                   </span>
                 </div>
                 <p className="mt-1 text-xs font-bold text-amber-900">{advisory.restriction}</p>

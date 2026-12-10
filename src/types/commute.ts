@@ -129,7 +129,8 @@ export interface StationAccessAdvisory {
 }
 
 export interface AnalysisResult {
-  verdict: VerdictLevel;
+    stationAccessAdvisories?: StationAccessAdvisory[];
+verdict: VerdictLevel;
   estimatedDelay: string;
   matchedCount: number;
   filteredCount: number;
