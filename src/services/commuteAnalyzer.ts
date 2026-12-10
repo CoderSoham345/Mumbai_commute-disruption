@@ -1,4 +1,4 @@
-import type { AnalysisResult, ScheduleRow, CommuteModeFilter, SeverityType, CorridorType } from '../types/commute';
+import type { AnalysisResult, ScheduleRow, CommuteModeFilter, SeverityType, CorridorType, StationAccessAdvisory } from '../types/commute';
 import { BEST_BUS_ROUTES, CORRIDOR_STATIONS, SUNDAY_MEGA_BLOCK_PACK, WEEKDAY_PEAK_PACK } from '../data/mumbaiTransitData';
 
 export { CORRIDOR_STATIONS, SUNDAY_MEGA_BLOCK_PACK, WEEKDAY_PEAK_PACK };
@@ -52,6 +52,91 @@ const stationIndex = (station: string, corridor: CorridorType) => {
   const line = Object.entries(corridorOrder).find(([, c]) => c === corridor)?.[0];
   return line ? CORRIDOR_STATIONS[line].findIndex(s => s.toLowerCase() === station.toLowerCase()) : -1;
 };
+
+export const stationCurbs = [
+  {
+    id: 'dadar-fob',
+    station: 'Dadar',
+    restriction: 'FOB one-way movement',
+    accessPoint: 'Foot overbridge',
+    message: 'Follow the marked one-way pedestrian flow. Avoid moving against the crowd.',
+    start: '07:00 AM',
+    end: '11:00 AM',
+  },
+  {
+    id: 'kurla-gate',
+    station: 'Kurla',
+    restriction: 'Entry/exit gate crowd control',
+    accessPoint: 'Station entry and exit gates',
+    message: 'Allow extra time for gate queues and follow station staff directions.',
+    start: '07:00 AM',
+    end: '11:00 AM',
+  },
+  {
+    id: 'csmt-access',
+    station: 'CSMT',
+    restriction: 'Concourse crowd management',
+    accessPoint: 'Main station entrances',
+    message: 'Use designated entry and exit routes and allow additional interchange time.',
+    start: '07:00 AM',
+    end: '11:00 AM',
+  },
+  {
+    id: 'andheri-skywalk',
+    station: 'Andheri',
+    restriction: 'Skywalk access restriction',
+    accessPoint: 'Station skywalk',
+    message: 'Check station signage for permitted skywalk access and alternate pedestrian routes.',
+    start: '07:00 AM',
+    end: '11:00 AM',
+  },
+] as const;
+
+function getStationAccessAdvisories(
+  origin: string,
+  destination: string,
+  routeCorridors: Set<CorridorType>,
+  departureMinutes: number,
+  bufferMinutes: number,
+): StationAccessAdvisory[] {
+  return stationCurbs.filter((curb) => {
+    const stationRoutes = stationCorridors.get(curb.station.toLowerCase()) ?? [];
+
+    const isOnRoute = stationRoutes.some((corridor) => {
+      if (!routeCorridors.has(corridor)) return false;
+
+      const stationPosition = stationIndex(curb.station, corridor);
+      const originPosition = stationIndex(origin, corridor);
+      const destinationPosition = stationIndex(destination, corridor);
+
+      if (stationPosition < 0 || originPosition < 0 || destinationPosition < 0) {
+        return false;
+      }
+
+      return stationPosition >= Math.min(originPosition, destinationPosition)
+        && stationPosition <= Math.max(originPosition, destinationPosition);
+    });
+
+    if (!isOnRoute) return false;
+
+    const start = parseClock(curb.start)!;
+    const end = parseClock(curb.end)!;
+
+    return departureMinutes + bufferMinutes >= start
+      && departureMinutes - bufferMinutes <= end;
+  }).map((curb) => ({
+    id: curb.id,
+    station: curb.station,
+    restriction: curb.restriction,
+    accessPoint: curb.accessPoint,
+    message: curb.message,
+    activeWindow: {
+      start: curb.start,
+      end: curb.end,
+    },
+    source: 'curated-demo' as const,
+  }));
+}
 
 const ROUTE_PEAK_BUFFERS: Record<string, number> = {
   '398 Ltd': 12,
@@ -127,9 +212,16 @@ export function analyzeCommuteLocal(request: AnalyzeInput): AnalysisResult {
     { name: 'Fast Local', type: 'Train' as const, travelTimeMins: 45, delayMins: impacted ? 10 : 0, disruptionExposure: 'Low' as const, tradeOff: 'Faster rail alternative where available.' },
     { name: 'BEST bus route', type: 'BEST' as const, travelTimeMins: 55 + feederBuffer, delayMins: feederBuffer, peakBufferMins: feederBuffer, disruptionExposure: 'None' as const, tradeOff: feederBuffer > 0 ? `Avoids railway disruptions; includes +${feederBuffer}m peak-hour road congestion buffer.` : 'Avoids railway disruptions; road traffic may vary.' },
   ];
+  const stationAccessAdvisories = getStationAccessAdvisories(
+    request.origin,
+    request.destination,
+    routeCorridors,
+    dep,
+    buffer,
+  );
   const verdict = impacted ? 'REROUTE NEEDED' as const : 'NO IMPACT' as const;
   const ping = impacted ? `Commute ${request.origin} to ${request.destination}: disruption detected. Consider a reroute.` : `Commute ${request.origin} to ${request.destination}: no matching disruption found.`;
-  return { verdict, estimatedDelay: impacted ? '+25m' : '0 mins', matchedCount: matchedAlerts.length, filteredCount: filteredAlerts.length, explanation: impacted ? `${matchedAlerts.length} advisory matches the route and departure window.` : 'No advisory matches this route and departure window.', alternativeAction: impacted ? 'Consider Fast Local or a BEST alternative.' : 'Proceed as planned.', matchedAlerts, filteredAlerts, schedules, mapAlerts: matchedAlerts.map(a => ({ from: a.affectedSegment.from, to: a.affectedSegment.to, corridor: a.corridor, severity: a.severity })), timeShifts, reroutes: rerouteOptions, statusPingMessage: { casual: ping, formal: ping }, engineMode: 'Backend API' };
+  return { verdict, stationAccessAdvisories, estimatedDelay: impacted ? '+25m' : '0 mins', matchedCount: matchedAlerts.length, filteredCount: filteredAlerts.length, explanation: impacted ? `${matchedAlerts.length} advisory matches the route and departure window.` : 'No advisory matches this route and departure window.', alternativeAction: impacted ? 'Consider Fast Local or a BEST alternative.' : 'Proceed as planned.', matchedAlerts, filteredAlerts, schedules, mapAlerts: matchedAlerts.map(a => ({ from: a.affectedSegment.from, to: a.affectedSegment.to, corridor: a.corridor, severity: a.severity })), timeShifts, reroutes: rerouteOptions, statusPingMessage: { casual: ping, formal: ping }, engineMode: 'Backend API' };
 }
 
 export async function analyzeCommuteClient(input: { origin: string; destination: string; travelTime: string; bufferMinutes: number; modeFilter: CommuteModeFilter; advisoriesText: string; tone: 'casual' | 'formal'; useBackend: boolean; backendBaseUrl: string }): Promise<AnalysisResult> {
