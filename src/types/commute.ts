@@ -115,6 +115,19 @@ export interface AnalyzeRequest {
   backendBaseUrl: string;
 }
 
+export interface StationAccessAdvisory {
+  id: string;
+  station: string;
+  restriction: string;
+  accessPoint: string;
+  message: string;
+  activeWindow: {
+    start: string;
+    end: string;
+  };
+  source: 'curated-demo';
+}
+
 export interface AnalysisResult {
   verdict: VerdictLevel;
   estimatedDelay: string;

@@ -258,6 +258,41 @@ export const SimulatorVerdictPanel: React.FC<SimulatorVerdictPanelProps> = ({
         </div>
       )}
 
+      {analysisResult.stationAccessAdvisories && analysisResult.stationAccessAdvisories.length > 0 && (
+        <section className="rounded-2xl border border-amber-200 bg-amber-50/90 p-4 shadow-sm">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
+                <AlertTriangle className="h-4 w-4" />
+              </div>
+              <div>
+                <h3 className="text-sm font-black text-amber-950">Station Access Advisory</h3>
+                <p className="text-[10px] text-amber-800">Crowd and station access restrictions</p>
+              </div>
+            </div>
+            <span className="rounded-full border border-amber-300 bg-white px-2 py-1 text-[9px] font-bold text-amber-800">
+              CURATED DEMO · NOT LIVE
+            </span>
+          </div>
+
+          <div className="space-y-2">
+            {analysisResult.stationAccessAdvisories.map((advisory) => (
+              <div key={advisory.id} className="rounded-xl border border-amber-200 bg-white p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-black text-slate-900">{advisory.station}</span>
+                  <span className="text-[10px] font-semibold text-amber-800">
+                    {advisory.activeWindow.start} – {advisory.activeWindow.end}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs font-bold text-amber-900">{advisory.restriction}</p>
+                <p className="text-[10px] text-slate-500">{advisory.accessPoint}</p>
+                <p className="mt-1 text-xs leading-relaxed text-slate-700">{advisory.message}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* 3. Side-by-Side Route vs. Reroute Diff */}
       {analysisResult.reroutes && analysisResult.reroutes.length > 0 && (
         <div className="bg-white/95 backdrop-blur-md rounded-3xl p-5 border border-slate-200 shadow-xl">

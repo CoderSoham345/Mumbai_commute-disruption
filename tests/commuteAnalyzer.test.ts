@@ -121,3 +121,50 @@ test('filters BEST feeder routes accurately in BEST mode', () => {
   assert.equal(result.matchedAlerts[0]?.corridor, 'BEST');
   assert.ok(result.schedules.every(s => s.mode === 'BEST'));
 });
+
+test('shows Dadar, Kurla and CSMT station access advisories on the Bhandup-CSMT route', () => {
+  const result = analyzeCommuteLocal({
+    ...base,
+    departure_time: '09:00 AM',
+    advisories_text: '',
+  });
+
+  const stations = result.stationAccessAdvisories?.map(advisory => advisory.station);
+  assert.deepEqual(stations, ['Dadar', 'Kurla', 'CSMT']);
+  assert.equal(result.matchedCount, result.matchedAlerts.length);
+});
+
+test('shows Dadar and Andheri access advisories on the Western Line route', () => {
+  const result = analyzeCommuteLocal({
+    ...base,
+    origin: 'Dadar',
+    destination: 'Andheri',
+    departure_time: '09:00 AM',
+    advisories_text: '',
+  });
+
+  const stations = result.stationAccessAdvisories?.map(advisory => advisory.station);
+  assert.deepEqual(stations, ['Dadar', 'Andheri']);
+});
+
+test('does not show station access advisories outside their active time window', () => {
+  const result = analyzeCommuteLocal({
+    ...base,
+    departure_time: '01:00 PM',
+    advisories_text: '',
+  });
+
+  assert.deepEqual(result.stationAccessAdvisories, []);
+});
+
+test('does not show railway station access advisories on an unrelated BEST-only route', () => {
+  const result = analyzeCommuteLocal({
+    origin: 'Bhandup Station (W)',
+    destination: 'Powai IIT Main Gate',
+    departure_time: '09:00 AM',
+    mode: 'BEST',
+    advisories_text: '',
+  });
+
+  assert.deepEqual(result.stationAccessAdvisories, []);
+});
