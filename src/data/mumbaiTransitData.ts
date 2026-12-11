@@ -115,6 +115,25 @@ export const BEST_BUS_ROUTES: BestBusRoute[] = [
 ];
 export const BEST_ROUTE_PATHS = BEST_BUS_ROUTES.map(route => route.stops);
 
+export interface WaterloggingHotspot {
+  id: string;
+  label: string;
+  corridor: 'Central' | 'Western' | 'Harbour';
+  stations: string[];
+  riskLevel: 'HIGH' | 'MODERATE';
+  delayPenaltyMins: number;
+  x: number;
+  y: number;
+}
+
+export const WATERLOGGING_HOTSPOTS: WaterloggingHotspot[] = [
+  { id: 'sion-kurla', label: 'Sion–Kurla Low-Lying Track', corridor: 'Central', stations: ['Sion', 'Kurla'], riskLevel: 'HIGH', delayPenaltyMins: 20, x: 400, y: 360 },
+  { id: 'matunga', label: 'Matunga Submergence Zone', corridor: 'Central', stations: ['Matunga', 'Dadar'], riskLevel: 'MODERATE', delayPenaltyMins: 12, x: 330, y: 450 },
+  { id: 'chunabhatti', label: 'Chunabhatti Harbour Floodplain', corridor: 'Harbour', stations: ['Chunabhatti', 'Kurla', 'Wadala Road'], riskLevel: 'HIGH', delayPenaltyMins: 18, x: 390, y: 390 },
+  { id: 'andheri-subway', label: 'Andheri Subway Waterlogging', corridor: 'Western', stations: ['Andheri', 'Vile Parle'], riskLevel: 'HIGH', delayPenaltyMins: 18, x: 330, y: 200 },
+  { id: 'milan-subway', label: 'Milan Subway (Santacruz)', corridor: 'Western', stations: ['Santacruz', 'Bandra'], riskLevel: 'MODERATE', delayPenaltyMins: 12, x: 320, y: 310 },
+];
+
 export const SUNDAY_MEGA_BLOCK_PACK = `[Central Line] Mega block between Matunga and Mulund from 11:05 AM to 03:55 PM on Up and Down fast lines. All fast trains diverted to slow lines. Expect 20-25 min delays.
 ---
 [Western Line] Jumbo block between Goregaon and Borivali on Down slow line from 10:35 AM to 03:35 PM. Fast trains running 10 mins late.
