@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analyzeCommuteClient, analyzeCommuteLocal, calculateFeederBuffer, createDepartureReminderIcs, formatWhatsAppSummary, parseClock } from '../src/services/commuteAnalyzer';
+import { analyzeCommuteClient, analyzeCommuteLocal, calculateFeederBuffer, createDepartureReminderIcs, evaluateWaterloggingRisk, formatWhatsAppSummary, parseClock } from '../src/services/commuteAnalyzer';
 
 const base = { origin: 'Bhandup', destination: 'CSMT', departure_time: '12:30 PM', buffer_minutes: 30, mode: 'All' as const };
 
@@ -120,4 +120,18 @@ test('filters BEST feeder routes accurately in BEST mode', () => {
   assert.equal(result.matchedAlerts.length, 1);
   assert.equal(result.matchedAlerts[0]?.corridor, 'BEST');
   assert.ok(result.schedules.every(s => s.mode === 'BEST'));
+});
+
+test('evaluates monsoon waterlogging hotspots and applies delay penalty in monsoonMode', () => {
+  const risk = evaluateWaterloggingRisk('Bhandup', 'CSMT', new Set(['Central']));
+  assert.ok(risk.hotspots.some(h => h.id === 'sion-kurla'));
+  assert.equal(risk.totalPenaltyMins, 20);
+
+  const dry = analyzeCommuteLocal({ ...base, advisories_text: '[Western Line] Signal delay between Bandra and Borivali from 12:00 PM to 01:00 PM.' });
+  assert.equal(dry.verdict, 'NO IMPACT');
+
+  const monsoon = analyzeCommuteLocal({ ...base, monsoonMode: true, advisories_text: '[Western Line] Signal delay between Bandra and Borivali from 12:00 PM to 01:00 PM.' });
+  assert.equal(monsoon.verdict, 'MINOR DELAY');
+  assert.equal(monsoon.estimatedDelay, '+20m');
+  assert.equal(monsoon.timeShifts.find(t => t.isBestWindow)?.offsetMinutes, -20);
 });

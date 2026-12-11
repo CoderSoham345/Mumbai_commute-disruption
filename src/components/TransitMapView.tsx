@@ -4,7 +4,7 @@
  */
 
 import React, { useState } from 'react';
-import { SCHEMATIC_NODES, CORRIDOR_LINES, BEST_ROUTE_PATHS } from '../data/mumbaiTransitData';
+import { SCHEMATIC_NODES, CORRIDOR_LINES, BEST_ROUTE_PATHS, WATERLOGGING_HOTSPOTS } from '../data/mumbaiTransitData';
 import { MapSegmentAlert, TimeShiftOption } from '../types/commute';
 
 interface TransitMapViewProps {
@@ -23,6 +23,7 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
   timeShifts,
 }) => {
   const [mapModeFilter, setMapModeFilter] = useState<'All' | 'Railway' | 'BEST'>('All');
+  const [showMonsoonHotspots, setShowMonsoonHotspots] = useState(true);
   const [sliderTime, setSliderTime] = useState(750); // 12:30 PM in minutes
 
   const getNodeCoord = (name: string) => {
@@ -75,6 +76,17 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
               onChange={(e) => setSliderTime(Number(e.target.value))}
               className="w-full accent-sky-600 cursor-pointer"
             />
+          </div>
+          <div className="space-y-1">
+            <label className="flex items-center justify-between text-xs font-bold text-slate-700 cursor-pointer pt-1 border-t border-slate-100">
+              <span>MONSOON WATERLOGGING OVERLAY</span>
+              <input
+                type="checkbox"
+                checked={showMonsoonHotspots}
+                onChange={(e) => setShowMonsoonHotspots(e.target.checked)}
+                className="accent-sky-600 cursor-pointer"
+              />
+            </label>
           </div>
         </div>
 
@@ -139,6 +151,22 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
               <rect x="-70" y="-18" width="140" height="36" rx="18" fill="#DC2626" />
               <text x="0" y="4" fill="#ffffff" fontSize="11" fontWeight="bold" textAnchor="middle">⚠️ DISRUPTION ZONE</text>
             </g>
+
+            {/* Monsoon Waterlogging Hotspots */}
+            {showMonsoonHotspots && WATERLOGGING_HOTSPOTS.map((spot) => (
+              <g key={spot.id} transform={`translate(${spot.x}, ${spot.y})`}>
+                <circle
+                  r={spot.riskLevel === 'HIGH' ? 18 : 14}
+                  fill="rgba(14, 165, 233, 0.22)"
+                  stroke="#0284c7"
+                  strokeWidth="2"
+                  strokeDasharray="4 3"
+                />
+                <text y={spot.riskLevel === 'HIGH' ? 28 : 24} fill="#0369a1" fontSize="10" fontWeight="bold" textAnchor="middle">
+                  {spot.label}
+                </text>
+              </g>
+            ))}
 
             {/* Station Nodes */}
             {SCHEMATIC_NODES.map((node) => {
