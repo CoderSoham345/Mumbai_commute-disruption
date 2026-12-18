@@ -15,8 +15,26 @@ export const parseClock = (value: string): number | null => {
   if (match[3].toUpperCase() === 'PM') hour += 12;
   return hour * 60 + Number(match[2]);
 };
+/** Minutes since midnight, wrapped into 0–1439 (so 25:30 → 90, -15 → 1425). */
+export const minutesSinceMidnight = (minutes: number): number => ((minutes % 1440) + 1440) % 1440;
+
+/**
+ * Does a departure (with its ±buffer travel window) overlap an advisory
+ * window? All values are minutes since midnight. A window whose end is
+ * before its start spans midnight (e.g. 11:30 PM – 01:30 AM), so it is
+ * compared on an unwrapped +1440 axis and also shifted by a day either
+ * way, which lets both late-night and just-after-midnight departures match.
+ */
+export function timeWindowOverlaps(departure: number, buffer: number, windowStart: number, windowEnd: number): boolean {
+  const from = departure - buffer, to = departure + buffer;
+  const start = minutesSinceMidnight(windowStart);
+  let end = minutesSinceMidnight(windowEnd);
+  if (end < start) end += 1440; // window rolls over midnight
+  return [-1440, 0, 1440].some(shift => from <= end + shift && to >= start + shift);
+}
+
 const formatClock = (minutes: number) => {
-  const n = ((minutes % 1440) + 1440) % 1440;
+  const n = minutesSinceMidnight(minutes);
   const h = Math.floor(n / 60);
   return `${String(h % 12 || 12).padStart(2, '0')}:${String(n % 60).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
 };
@@ -129,8 +147,7 @@ export function analyzeCommuteLocal(request: AnalyzeInput): AnalysisResult {
     let reason: string | null = null;
     if (window) {
       const a = parseClock(window.start)!, b = parseClock(window.end)!;
-      const from = Math.max(0, dep - buffer), to = dep + buffer;
-      if (!(from <= b && to >= a)) reason = 'Outside Travel Window';
+      if (!timeWindowOverlaps(dep, buffer, a, b)) reason = 'Outside Travel Window';
     }
     if (!reason && mode === 'Train' && corridor === 'BEST' || !reason && mode === 'BEST' && corridor !== 'BEST') reason = 'Different Corridor';
     if (!reason && corridor !== 'BEST' && routeCorridors.size && !routeCorridors.has(corridor)) reason = 'Different Corridor';
@@ -223,18 +240,46 @@ const foldIcsLine = (line: string) => {
   folded.push(current);
   return folded.join('\r\n');
 };
-const icsLocalDateTime = (date: Date) => `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}${String(date.getDate()).padStart(2, '0')}T${String(date.getHours()).padStart(2, '0')}${String(date.getMinutes()).padStart(2, '0')}00`;
+export const ICS_TIME_ZONE = 'Asia/Kolkata';
+const IST_OFFSET_MINUTES = 330; // UTC+05:30, no daylight saving
 
-/** Creates a calendar event at the selected recommended departure time. */
+/** RFC 5545 VTIMEZONE for Asia/Kolkata, so DTSTART;TZID=... is unambiguous on any device. */
+export const asiaKolkataVTimezone = [
+  'BEGIN:VTIMEZONE', `TZID:${ICS_TIME_ZONE}`,
+  'BEGIN:STANDARD', 'DTSTART:19700101T000000',
+  'TZOFFSETFROM:+0530', 'TZOFFSETTO:+0530', 'TZNAME:IST',
+  'END:STANDARD', 'END:VTIMEZONE',
+];
+
+/** Formats a wall-clock time held in a Date's UTC fields as an .ics local date-time. */
+export const formatIcsWallDateTime = (wall: Date): string =>
+  `${wall.getUTCFullYear()}${String(wall.getUTCMonth() + 1).padStart(2, '0')}${String(wall.getUTCDate()).padStart(2, '0')}T${String(wall.getUTCHours()).padStart(2, '0')}${String(wall.getUTCMinutes()).padStart(2, '0')}00`;
+
+/** Calendar date (in Asia/Kolkata) that an instant falls on, regardless of device timezone. */
+const istCalendarDate = (date: Date): { year: number; month: number; day: number } => {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: ICS_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(date);
+  const get = (type: string) => Number(parts.find(part => part.type === type)?.value);
+  return { year: get('year'), month: get('month'), day: get('day') };
+};
+
+/**
+ * Creates a calendar event at the selected recommended departure time.
+ * The departure clock time is Asia/Kolkata wall time: the event is pinned
+ * with TZID=Asia/Kolkata (plus its VTIMEZONE) instead of floating local
+ * time, so it lands at the same IST moment on devices in other timezones.
+ * If that IST time today has already passed, it rolls to the next IST day.
+ */
 export function createDepartureReminderIcs(input: ShareSummaryInput & { eventDate: Date }): string {
   const minutes = parseClock(input.recommendedWindow.departureTime);
   if (minutes === null) throw new Error('Recommended departure must use HH:MM AM/PM format');
-  const start = new Date(input.eventDate);
-  start.setHours(Math.floor(minutes / 60), minutes % 60, 0, 0);
-  if (start.getTime() <= input.eventDate.getTime()) start.setDate(start.getDate() + 1);
-  const end = new Date(start.getTime() + 15 * 60_000);
+  const { year, month, day } = istCalendarDate(input.eventDate);
+  // Wall-clock candidate held in UTC fields; its real instant is 5:30 earlier.
+  let startWall = Date.UTC(year, month - 1, day, Math.floor(minutes / 60), minutes % 60);
+  if (startWall - IST_OFFSET_MINUTES * 60_000 <= input.eventDate.getTime()) startWall += 24 * 60 * 60_000;
+  const start = new Date(startWall);
+  const end = new Date(startWall + 15 * 60_000);
   const stamp = input.eventDate.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
-  const uid = `${start.getTime()}-${encodeURIComponent(`${input.origin}-${input.destination}`)}@mumbai-commute.local`;
+  const uid = `${startWall - IST_OFFSET_MINUTES * 60_000}-${encodeURIComponent(`${input.origin}-${input.destination}`)}@mumbai-commute.local`;
   const description = [
     `Recommended window: ${input.recommendedWindow.label} (${input.recommendedWindow.departureTime})`,
     `Selected departure: ${input.departureTime}`,
@@ -242,7 +287,8 @@ export function createDepartureReminderIcs(input: ShareSummaryInput & { eventDat
   ].join('\n');
   return [
     'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Mumbai Commute Disruption//Departure Reminder//EN', 'CALSCALE:GREGORIAN',
-    'BEGIN:VEVENT', `UID:${uid}`, `DTSTAMP:${stamp}`, `DTSTART:${icsLocalDateTime(start)}`, `DTEND:${icsLocalDateTime(end)}`,
+    ...asiaKolkataVTimezone,
+    'BEGIN:VEVENT', `UID:${uid}`, `DTSTAMP:${stamp}`, `DTSTART;TZID=${ICS_TIME_ZONE}:${formatIcsWallDateTime(start)}`, `DTEND;TZID=${ICS_TIME_ZONE}:${formatIcsWallDateTime(end)}`,
     `SUMMARY:${escapeIcsText(`Depart: ${input.origin} to ${input.destination}`)}`,
     `DESCRIPTION:${escapeIcsText(description)}`,
     'BEGIN:VALARM', 'TRIGGER:-PT15M', 'ACTION:DISPLAY', 'DESCRIPTION:Time to leave for your commute', 'END:VALARM',

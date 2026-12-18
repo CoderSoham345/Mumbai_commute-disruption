@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analyzeCommuteClient, analyzeCommuteLocal, calculateFeederBuffer, createDepartureReminderIcs, formatWhatsAppSummary, parseClock, assessBestFeeders } from '../src/services/commuteAnalyzer';
+import { analyzeCommuteClient, analyzeCommuteLocal, calculateFeederBuffer, createDepartureReminderIcs, formatWhatsAppSummary, minutesSinceMidnight, parseClock, assessBestFeeders, timeWindowOverlaps } from '../src/services/commuteAnalyzer';
 import { BEST_BUS_ROUTES } from '../src/data/mumbaiTransitData';
 
 const base = { origin: 'Bhandup', destination: 'CSMT', departure_time: '12:30 PM', buffer_minutes: 30, mode: 'All' as const };
@@ -45,11 +45,14 @@ test('creates a valid escaped ICS reminder at the recommended departure time', (
   const calendar = createDepartureReminderIcs({
     origin: 'Bhandup, West', destination: 'CSMT', departureTime: '12:30 PM',
     recommendedWindow: { label: 'BEST WINDOW', departureTime: '08:45 AM' },
-    disruptionReason: 'Block; signal delay', eventDate: new Date(2026, 11, 3, 0, 0, 0),
+    // 2026-12-03 00:00 IST, expressed in UTC so the test is device-timezone independent.
+    disruptionReason: 'Block; signal delay', eventDate: new Date('2026-12-02T18:30:00Z'),
   });
   assert.match(calendar, /^BEGIN:VCALENDAR\r\nVERSION:2\.0/);
-  assert.match(calendar, /DTSTART:20261203T084500/);
-  assert.match(calendar, /DTEND:20261203T090000/);
+  assert.match(calendar, /BEGIN:VTIMEZONE\r\nTZID:Asia\/Kolkata/);
+  assert.match(calendar, /TZOFFSETTO:\+0530/);
+  assert.match(calendar, /DTSTART;TZID=Asia\/Kolkata:20261203T084500/);
+  assert.match(calendar, /DTEND;TZID=Asia\/Kolkata:20261203T090000/);
   assert.match(calendar, /SUMMARY:Depart: Bhandup\\, West to CSMT/);
   assert.match(calendar, /Disruption: Block\\; signal delay/);
   assert.match(calendar, /BEGIN:VALARM\r\nTRIGGER:-PT15M/);
@@ -178,4 +181,43 @@ test('diverted-only feeder is recommended with a diversion warning and Diverted 
   assert.equal(row.serviceType, 'LIMITED');
   assert.equal(row.routeStatus, 'DIVERTED');
   assert.equal(result.feederRoutes?.length, BEST_BUS_ROUTES.length);
+});
+
+test('matches advisories whose window spans midnight, on both sides of 12 AM', () => {
+  const advisory = '[Central Line] Night block between Matunga and Mulund from 11:30 PM to 01:30 AM.';
+  for (const departure_time of ['11:45 PM', '11:50 PM', '12:15 AM', '01:00 AM']) {
+    const result = analyzeCommuteLocal({ ...base, departure_time, advisories_text: advisory });
+    assert.equal(result.matchedAlerts.length, 1, `${departure_time} should match the overnight block`);
+  }
+  const outside = analyzeCommuteLocal({ ...base, departure_time: '02:30 AM', advisories_text: advisory });
+  assert.equal(outside.matchedAlerts.length, 0);
+  assert.equal(outside.filteredAlerts[0]?.ignoreReason, 'Outside Travel Window');
+  // A normal same-day window still behaves as before.
+  const daytime = analyzeCommuteLocal({ ...base, departure_time: '12:30 PM', advisories_text: '[Central Line] Block between Matunga and Mulund from 11:00 AM to 03:00 PM.' });
+  assert.equal(daytime.matchedAlerts.length, 1);
+});
+
+test('minutesSinceMidnight and timeWindowOverlaps wrap around midnight', () => {
+  assert.equal(minutesSinceMidnight(0), 0);
+  assert.equal(minutesSinceMidnight(1440), 0);
+  assert.equal(minutesSinceMidnight(1530), 90);
+  assert.equal(minutesSinceMidnight(-15), 1425);
+  const start = parseClock('11:30 PM')!, end = parseClock('01:30 AM')!;
+  assert.equal(timeWindowOverlaps(parseClock('11:50 PM')!, 30, start, end), true);
+  assert.equal(timeWindowOverlaps(parseClock('12:15 AM')!, 30, start, end), true);
+  assert.equal(timeWindowOverlaps(parseClock('02:30 AM')!, 30, start, end), false);
+  assert.equal(timeWindowOverlaps(parseClock('08:45 AM')!, 30, parseClock('11:00 AM')!, parseClock('12:00 PM')!), false);
+});
+
+test('ICS reminder pins Asia/Kolkata and rolls to the next IST day once the time has passed', () => {
+  const calendar = createDepartureReminderIcs({
+    origin: 'Bhandup', destination: 'CSMT', departureTime: '11:45 PM',
+    recommendedWindow: { label: 'BEST WINDOW', departureTime: '11:45 PM' },
+    // 2026-12-18 23:50 IST: tonight's 11:45 PM IST departure is already gone.
+    eventDate: new Date('2026-12-18T18:20:00Z'),
+  });
+  assert.match(calendar, /DTSTART;TZID=Asia\/Kolkata:20261219T234500/);
+  assert.match(calendar, /DTEND;TZID=Asia\/Kolkata:20261220T000000/);
+  // The event itself must not use floating local time (VTIMEZONE's DTSTART may).
+  assert.doesNotMatch(calendar, /DTSTAMP:[^\r]+\r\nDTSTART:\d/);
 });
