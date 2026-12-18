@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { 
   AlertTriangle, 
   CheckCircle2, 
@@ -13,11 +13,13 @@ import {
   Sparkles, 
   ChevronDown, 
   ChevronUp, 
-  Sliders
+  Sliders,
+  Bell
 } from 'lucide-react';
 import { AnalysisResult, TimeShiftOption } from '../types/commute';
 import { RouteStatusBadge, ServiceTypeBadge } from './BestRouteBadges';
 import { createDepartureReminderIcs, formatWhatsAppSummary } from '../services/commuteAnalyzer';
+import { getDepartureReminderTime, requestDepartureReminderPermission, showDepartureReminder } from '../utils/departureReminder';
 
 interface ShareCalendarExportProps {
   analysisResult: AnalysisResult;
@@ -29,9 +31,65 @@ interface ShareCalendarExportProps {
 
 export const ShareCalendarExport: React.FC<ShareCalendarExportProps> = ({ analysisResult, origin, destination, selectedTimeShift, departureTime }) => {
   const [whatsAppCopied, setWhatsAppCopied] = useState(false);
+  const [reminderMessage, setReminderMessage] = useState('');
+  const [reminderScheduled, setReminderScheduled] = useState(false);
+  const [reminderPending, setReminderPending] = useState(false);
+  const reminderTimer = useRef<number | null>(null);
+  const reminderRequest = useRef(0);
   const recommended = analysisResult.timeShifts.find(option => option.isBestWindow) ?? selectedTimeShift ?? analysisResult.timeShifts[0] ?? { label: 'Selected departure', departureTime };
   const disruptionReason = analysisResult.matchedAlerts[0]?.rawText ?? analysisResult.explanation;
   const shareInput = { origin, destination, departureTime: selectedTimeShift?.departureTime ?? departureTime, recommendedWindow: { label: recommended.label, departureTime: recommended.departureTime }, disruptionReason };
+
+  useEffect(() => {
+    setReminderMessage('');
+    setReminderScheduled(false);
+    setReminderPending(false);
+    return () => {
+      reminderRequest.current += 1;
+      if (reminderTimer.current !== null) window.clearTimeout(reminderTimer.current);
+      reminderTimer.current = null;
+    };
+  }, [origin, destination, recommended.departureTime]);
+
+  const toggleBrowserReminder = async () => {
+    if (reminderTimer.current !== null) {
+      window.clearTimeout(reminderTimer.current);
+      reminderTimer.current = null;
+      setReminderScheduled(false);
+      setReminderMessage('Departure reminder cancelled.');
+      return;
+    }
+
+    const request = ++reminderRequest.current;
+    setReminderPending(true);
+    setReminderMessage('');
+    const notification = window.Notification;
+    const permission = await requestDepartureReminderPermission(notification);
+    if (request !== reminderRequest.current) return;
+    setReminderPending(false);
+
+    if (permission !== 'granted') {
+      setReminderMessage(permission === 'unsupported' ? 'Browser notifications are not supported here. Use the .ics reminder instead.' :
+        permission === 'denied' ? 'Notifications are blocked. Allow them in your browser site settings or use the .ics reminder.' :
+        permission === 'default' ? 'Notification permission was not granted. You can try again or use the .ics reminder.' :
+        'Could not request notification permission. Use the .ics reminder instead.');
+      return;
+    }
+
+    const reminderTime = getDepartureReminderTime(recommended.departureTime, new Date());
+    if (!reminderTime) {
+      setReminderMessage('The recommended departure time is invalid. Choose another departure.');
+      return;
+    }
+    reminderTimer.current = window.setTimeout(() => {
+      reminderTimer.current = null;
+      setReminderScheduled(false);
+      setReminderMessage(showDepartureReminder(notification, origin, destination, recommended.departureTime) ?
+        'Departure reminder sent.' : 'Could not display the reminder. Check browser notification settings or use the .ics reminder.');
+    }, Math.max(0, reminderTime.getTime() - Date.now()));
+    setReminderScheduled(true);
+    setReminderMessage(`Reminder scheduled for ${reminderTime.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}.`);
+  };
 
   const copyWhatsAppSummary = async () => {
     try {
@@ -66,6 +124,11 @@ export const ShareCalendarExport: React.FC<ShareCalendarExportProps> = ({ analys
         <Sparkles className="w-4 h-4" />Export .ics Reminder
       </button>
     </div>
+    <button type="button" onClick={toggleBrowserReminder} disabled={reminderPending} className="w-full py-2.5 px-3 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white font-bold text-xs transition-colors flex items-center justify-center gap-2">
+      <Bell className="w-4 h-4" />{reminderPending ? 'Waiting for permission...' : reminderScheduled ? 'Cancel Browser Reminder' : 'Set Browser Reminder (15 min before)'}
+    </button>
+    <p className="text-[11px] text-slate-500">Keep this simulator open until the reminder arrives. Leaving it or changing the recommended trip cancels the reminder.</p>
+    <p role="status" className="text-[11px] font-medium text-slate-700">{reminderMessage}</p>
   </div>;
 };
 
