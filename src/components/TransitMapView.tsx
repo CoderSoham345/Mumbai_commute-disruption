@@ -25,6 +25,9 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
 }) => {
   const [mapModeFilter, setMapModeFilter] = useState<'All' | 'Railway' | 'BEST'>('All');
   const [sliderTime, setSliderTime] = useState(750); // 12:30 PM in minutes
+  const [showRailCorridors, setShowRailCorridors] = useState(true);
+  const [showBestFeeders, setShowBestFeeders] = useState(true);
+  const [onlyDisruptedSegments, setOnlyDisruptedSegments] = useState(false);
 
   const getNodeCoord = (name: string) => {
     const found = SCHEMATIC_NODES.find(n => n.name.toLowerCase() === name.toLowerCase() || n.id.toLowerCase() === name.toLowerCase());
@@ -39,10 +42,10 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
 
   return (
     <div className="space-y-6 pb-12">
-      
+
       {/* Interactive Map Workspace matching image 2 */}
       <div className="relative w-full min-h-[760px] overflow-hidden bg-[#f1f5f9] rounded-3xl border border-slate-300/80 shadow-2xl p-6 flex flex-col">
-        
+
         {/* Top Right Floating Toolbar (RAIL, BUS, ALL TRANSIT + Time-Shift Slider Simulation) */}
         <div className="absolute top-6 right-6 z-20 bg-white/95 backdrop-blur-md p-4 rounded-2xl border border-slate-200 shadow-xl space-y-3 w-80">
           <div className="flex items-center space-x-1 bg-slate-100 p-1 rounded-xl text-xs font-bold text-center">
@@ -94,39 +97,63 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
           <div className="flex items-center space-x-2"><ServiceTypeBadge serviceType="AC" /><ServiceTypeBadge serviceType="LIMITED" /><span>AC / Limited-stop</span></div>
           <div className="flex items-center space-x-2"><svg width="24" height="6" aria-hidden="true"><line x1="0" y1="3" x2="24" y2="3" stroke="#B91C1C" strokeWidth="4" strokeDasharray="3,3" /></svg><span>Diverted (detour)</span></div>
           <div className="flex items-center space-x-2"><svg width="24" height="6" aria-hidden="true"><line x1="0" y1="3" x2="24" y2="3" stroke="#475569" strokeWidth="3" strokeDasharray="1,5" strokeLinecap="round" /></svg><span>Curtailed (not served)</span></div>
+          <div className="mt-3 border-t border-slate-200 pt-3 space-y-2">
+            <span className="font-black text-slate-900 block">Map layers</span>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input type="checkbox" checked={showRailCorridors} onChange={(event) => setShowRailCorridors(event.target.checked)} className="accent-blue-600" />
+              <span>Show rail corridors</span>
+            </label>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input type="checkbox" checked={showBestFeeders} onChange={(event) => setShowBestFeeders(event.target.checked)} className="accent-rose-600" />
+              <span>Show BEST feeders</span>
+            </label>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input type="checkbox" checked={onlyDisruptedSegments} onChange={(event) => setOnlyDisruptedSegments(event.target.checked)} className="accent-amber-600" />
+              <span>Only disrupted segments</span>
+            </label>
+          </div>
         </div>
 
         {/* SVG Map Canvas */}
         <div className="absolute inset-0 flex items-center justify-center p-4 pointer-events-none">
           <svg viewBox="0 0 1000 850" preserveAspectRatio="xMidYMid meet" className="w-full h-full pointer-events-auto">
-            {/* Corridor Lines */}
-            {CORRIDOR_LINES.map((line) => {
-              const isBest = line.name === 'BEST';
-              if (isBest) return null;
-              if (mapModeFilter === 'Railway' && isBest) return null;
-              if (mapModeFilter === 'BEST' && !isBest) return null;
-
-              const pts = line.nodes.map(nodeName => {
-                const c = getNodeCoord(nodeName);
-                return `${c.x},${c.y}`;
-              }).join(' ');
-
-              return (
-                <polyline
-                  key={line.name}
-                  points={pts}
-                  fill="none"
-                  stroke={line.color}
-                  strokeWidth={isBest ? '3' : '6'}
-                  strokeDasharray={isBest ? '6,6' : 'none'}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  opacity={0.85}
-                />
-              );
+            {/* Rail corridor segments */}
+            {showRailCorridors && mapModeFilter !== 'BEST' && CORRIDOR_LINES.filter(line => line.name !== 'BEST').map((line) => {
+              const corridorName = line.name === 'Trans-Harbour' ? 'Trans-Harbour' : line.name;
+              return line.nodes.slice(0, -1).map((nodeName, index) => {
+                const nextNodeName = line.nodes[index + 1];
+                const isDisrupted = mapAlerts.some(alert => {
+                  if (alert.corridor !== corridorName) return false;
+                  const alertStart = line.nodes.findIndex(node => node.toLowerCase() === alert.from.toLowerCase());
+                  const alertEnd = line.nodes.findIndex(node => node.toLowerCase() === alert.to.toLowerCase());
+                  if (alertStart < 0 || alertEnd < 0) return false;
+                  const segmentStart = index;
+                  const segmentEnd = index + 1;
+                  return segmentStart >= Math.min(alertStart, alertEnd) && segmentEnd <= Math.max(alertStart, alertEnd);
+                });
+                if (onlyDisruptedSegments && !isDisrupted) return null;
+                const from = getNodeCoord(nodeName);
+                const to = getNodeCoord(nextNodeName);
+                return (
+                  <line
+                    key={`${line.name}-${nodeName}-${nextNodeName}`}
+                    x1={from.x}
+                    y1={from.y}
+                    x2={to.x}
+                    y2={to.y}
+                    stroke={line.color}
+                    strokeWidth="6"
+                    strokeLinecap="round"
+                    opacity={isDisrupted ? 1 : 0.85}
+                  />
+                );
+              });
             })}
 
-            {mapModeFilter !== 'Railway' && BEST_BUS_ROUTES.map(route => {
+            {/* BEST feeder routes */}
+            {showBestFeeders && mapModeFilter !== 'Railway' && BEST_BUS_ROUTES.map(route => {
+              const isDisrupted = route.status !== 'ACTIVE';
+              if (onlyDisruptedSegments && !isDisrupted) return null;
               const served = route.status === 'CURTAILED' ? (route.servedStops ?? route.stops) : route.stops;
               const unserved = route.status === 'CURTAILED' ? route.stops.slice(served.length - 1) : [];
               const diverted = route.status === 'DIVERTED';
@@ -199,7 +226,7 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
 
         {/* Bottom Floating Cards on Map (Time-Shift Comparison Matrix & One-Tap Status Ping) */}
           <div className="mt-0 z-20 grid grid-cols-1 lg:grid-cols-2 gap-4 pointer-events-auto">
-          
+
           <div className="bg-white/95 backdrop-blur-md rounded-2xl p-4 border border-slate-200 shadow-xl space-y-2">
             <h4 className="text-xs font-bold text-slate-900 uppercase">TIME-SHIFT COMPARISON MATRIX</h4>
             <div className="grid grid-cols-2 gap-2 text-xs">
@@ -215,7 +242,7 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
             </div>
           </div>
 
-          <section aria-labelledby="map-best-feeder-heading" className="lg:col-span-2 bg-white/95 backdrop-blur-md rounded-2xl p-4 border border-slate-200 shadow-xl space-y-2">
+          {showBestFeeders && <section aria-labelledby="map-best-feeder-heading" className="lg:col-span-2 bg-white/95 backdrop-blur-md rounded-2xl p-4 border border-slate-200 shadow-xl space-y-2">
             <h4 id="map-best-feeder-heading" className="text-xs font-bold text-slate-900 uppercase">BEST Feeder Service Status</h4>
             {diversions.length > 0 && (
               <div role="status" className="p-2.5 rounded-xl bg-rose-50 border border-rose-300 text-[11px] text-rose-900 font-semibold">
@@ -236,7 +263,7 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
                 </li>
               ))}
             </ul>
-          </section>
+          </section>}
 
           <div className="bg-white/95 backdrop-blur-md rounded-2xl p-4 border border-slate-200 shadow-xl space-y-2">
             <h4 className="text-xs font-bold text-slate-900 uppercase">One-Tap Status Ping</h4>
