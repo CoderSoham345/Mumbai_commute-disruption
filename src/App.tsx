@@ -22,18 +22,12 @@ import { StatusPingView } from './components/StatusPingView';
 export default function App() {
   const [activeView, setActiveView] = useState<number>(1);
 
- feat/13-keyboard-aria-workspace
-  const [origin, setOrigin] = useState('Bhandup');
-  const [destination, setDestination] = useState('CSMT');
   const [announcement, setAnnouncement] = useState('');
-  const [travelTime, setTravelTime] = useState('12:30 PM');
-
   const [initialRoute] = useState(getInitialRouteState);
   const [origin, setOrigin] = useState(initialRoute.origin);
   const [destination, setDestination] = useState(initialRoute.destination);
   const [travelTime, setTravelTime] = useState(initialRoute.travelTime);
   useRouteQuerySync(origin, destination, travelTime);
- main
   const [bufferMinutes, setBufferMinutes] = useState<number>(30);
   const [modeFilter, setModeFilter] = useState<CommuteModeFilter>('All');
   const [rawAdvisoriesText, setRawAdvisoriesText] = useState(SUNDAY_MEGA_BLOCK_PACK);
