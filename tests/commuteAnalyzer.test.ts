@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analyzeCommuteClient, analyzeCommuteLocal, calculateFeederBuffer, createDepartureReminderIcs, formatWhatsAppSummary, parseClock } from '../src/services/commuteAnalyzer';
+import { analyzeCommuteClient, analyzeCommuteLocal, calculateFeederBuffer, createDepartureReminderIcs, formatWhatsAppSummary, parseClock, normalizeTimeInput, assessBestFeeders } from '../src/services/commuteAnalyzer';
+import { BEST_BUS_ROUTES } from '../src/data/mumbaiTransitData';
 
 const base = { origin: 'Bhandup', destination: 'CSMT', departure_time: '12:30 PM', buffer_minutes: 30, mode: 'All' as const };
 
-test('requires strict HH:MM AM/PM clock values', () => {
+test('accepts valid 12-hour and 24-hour clock values', () => {
   assert.equal(parseClock('08:45 AM'), 525);
-  assert.equal(parseClock('8:45 AM'), null);
+  assert.equal(parseClock('8:45 AM'), 525);
   assert.equal(parseClock('13:00 PM'), null);
   assert.equal(parseClock('08:61 AM'), null);
 });
@@ -44,11 +45,11 @@ test('creates a valid escaped ICS reminder at the recommended departure time', (
   const calendar = createDepartureReminderIcs({
     origin: 'Bhandup, West', destination: 'CSMT', departureTime: '12:30 PM',
     recommendedWindow: { label: 'BEST WINDOW', departureTime: '08:45 AM' },
-    disruptionReason: 'Block; signal delay', eventDate: new Date(2026, 11, 3, 0, 0, 0),
+    disruptionReason: 'Block; signal delay', eventDate: new Date('2026-12-02T18:30:00Z'),
   });
   assert.match(calendar, /^BEGIN:VCALENDAR\r\nVERSION:2\.0/);
-  assert.match(calendar, /DTSTART:20261203T084500/);
-  assert.match(calendar, /DTEND:20261203T090000/);
+  assert.match(calendar, /DTSTART;TZID=Asia\/Kolkata:20261203T084500/);
+  assert.match(calendar, /DTEND;TZID=Asia\/Kolkata:20261203T090000/);
   assert.match(calendar, /SUMMARY:Depart: Bhandup\\, West to CSMT/);
   assert.match(calendar, /Disruption: Block\\; signal delay/);
   assert.match(calendar, /BEGIN:VALARM\r\nTRIGGER:-PT15M/);
@@ -122,6 +123,7 @@ test('filters BEST feeder routes accurately in BEST mode', () => {
   assert.ok(result.schedules.every(s => s.mode === 'BEST'));
 });
 
+ feat/20-station-access-advisories
 test('shows Dadar, Kurla and CSMT station access advisories on the Bhandup-CSMT route', () => {
   const result = analyzeCommuteLocal({
     ...base,
@@ -167,4 +169,92 @@ test('does not show railway station access advisories on an unrelated BEST-only 
   });
 
   assert.deepEqual(result.stationAccessAdvisories, []);
+
+test('every BEST feeder route has a service type and status, with details where required', () => {
+  for (const route of BEST_BUS_ROUTES) {
+    assert.ok(['AC', 'NON-AC', 'LIMITED'].includes(route.serviceType), route.routeNo);
+    assert.ok(['ACTIVE', 'CURTAILED', 'DIVERTED'].includes(route.status), route.routeNo);
+    if (route.status === 'CURTAILED') assert.ok(route.servedStops && route.servedStops.length < route.stops.length, route.routeNo);
+    if (route.status === 'DIVERTED') assert.ok(route.diversion?.via, route.routeNo);
+  }
+  assert.equal(BEST_BUS_ROUTES.find(r => r.routeNo === 'A-422')?.serviceType, 'AC');
+});
+
+test('recommender never picks a curtailed feeder that no longer reaches the destination', () => {
+  const feeders = assessBestFeeders('Bhandup', 'Sion Circle');
+  const curtailed = feeders.find(f => f.routeNo === '496 Ltd')!;
+  assert.equal(curtailed.status, 'CURTAILED');
+  assert.equal(curtailed.servesTrip, false);
+  assert.ok(feeders.every(f => !f.recommended));
+  const result = analyzeCommuteLocal({ origin: 'Bhandup', destination: 'Sion Circle', departure_time: '09:00 AM', mode: 'BEST' });
+  const row = result.schedules.find(s => s.lineOrRoute.startsWith('496 Ltd'))!;
+  assert.equal(row.status, 'Cancelled');
+  assert.match(row.statusNote, /no longer reaches Sion Circle/);
+  assert.equal(result.reroutes.find(r => r.type === 'BEST')?.disruptionExposure, 'High');
+});
+
+test('curtailed feeder still serving the trip is allowed but flagged', () => {
+  const feeders = assessBestFeeders('Bhandup', 'Kurla');
+  const curtailed = feeders.find(f => f.routeNo === '496 Ltd')!;
+  assert.equal(curtailed.servesTrip, true);
+  assert.equal(curtailed.recommended, true);
+  assert.match(curtailed.note, /Curtailed: now runs only to Kurla/);
+  assert.deepEqual(curtailed.servedStops, ['Bhandup', 'Ghatkopar', 'Kurla']);
+});
+
+test('active feeders rank ahead of diverted ones and diversions are flagged', () => {
+  const feeders = assessBestFeeders('Kurla Depot', 'Bandra Station (W) Depot');
+  assert.equal(feeders[0].routeNo, '311');
+  assert.equal(feeders[0].recommended, true);
+  const diverted = feeders.find(f => f.routeNo === '321')!;
+  assert.equal(diverted.status, 'DIVERTED');
+  assert.equal(diverted.recommended, false);
+  assert.match(diverted.note, /Diverted via Kalanagar Junction \(Metro construction detour\)/);
+});
+
+test('diverted-only feeder is recommended with a diversion warning and Diverted schedule status', () => {
+  const result = analyzeCommuteLocal({ origin: 'Bhandup Station (W)', destination: 'Powai IIT Main Gate', departure_time: '09:00 AM', mode: 'BEST' });
+  const bestOption = result.reroutes.find(r => r.type === 'BEST')!;
+  assert.equal(bestOption.feederRouteNo, '398 Ltd');
+  assert.equal(bestOption.feederServiceType, 'LIMITED');
+  assert.equal(bestOption.feederStatus, 'DIVERTED');
+  assert.equal(bestOption.disruptionExposure, 'Medium');
+  assert.match(bestOption.tradeOff, /diverted/i);
+  const row = result.schedules.find(s => s.lineOrRoute.startsWith('398 Ltd'))!;
+  assert.equal(row.status, 'Diverted');
+  assert.equal(row.serviceType, 'LIMITED');
+  assert.equal(row.routeStatus, 'DIVERTED');
+  assert.equal(result.feederRoutes?.length, BEST_BUS_ROUTES.length);
+});
+
+test('normalizes midnight and rejects malformed clock inputs', () => {
+  for (const [raw, expected] of [['00:15', 15], ['23:45', 1425], ['24:00', 0], [' 11:50 pm ', 1430], ['12:00 AM', 0]] as const) {
+    assert.equal(normalizeTimeInput(raw), expected);
+  }
+  for (const raw of ['11:5 pm', '25:00', '', '24:01', '00:15 PM']) {
+    assert.equal(normalizeTimeInput(raw), null);
+  }
+});
+
+test('overnight windows include start, exclude end, and reject zero duration', () => {
+  for (const [departure, expected] of [['23:49', 0], ['23:50', 1], ['00:00', 1], ['00:14', 1], ['00:15', 0]] as const) {
+    const result = analyzeCommuteLocal({ ...base, departure_time: departure, buffer_minutes: 0, advisories_text: '[Central Line] Block from 11:50 PM to 00:15.' });
+    assert.equal(result.matchedCount, expected, departure);
+  }
+  for (const advisory of ['Block from 24:00 to 00:00.', 'Block from 11:5 pm to 00:15.']) {
+    assert.equal(analyzeCommuteLocal({ ...base, departure_time: '00:00', buffer_minutes: 0, advisories_text: advisory }).matchedCount, 0);
+  }
+  assert.equal(analyzeCommuteLocal({ ...base, departure_time: '00:05', buffer_minutes: 20, advisories_text: 'Block from 23:40 to 23:55.' }).matchedCount, 1);
+});
+
+test('IST calendar reminder rolls DTEND into the next calendar day', () => {
+  const calendar = createDepartureReminderIcs({
+    origin: 'Bhandup', destination: 'CSMT', departureTime: '23:50',
+    recommendedWindow: { label: 'Selected', departureTime: '23:50' },
+    eventDate: new Date('2026-12-03T12:00:00Z'),
+  });
+  assert.match(calendar, /BEGIN:VTIMEZONE\r\nTZID:Asia\/Kolkata/);
+  assert.match(calendar, /DTSTART;TZID=Asia\/Kolkata:20261203T235000/);
+  assert.match(calendar, /DTEND;TZID=Asia\/Kolkata:20261204T000500/);
+
 });

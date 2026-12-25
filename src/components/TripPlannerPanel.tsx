@@ -22,6 +22,7 @@ interface TripPlannerPanelProps {
   setOrigin: (s: string) => void;
   destination: string;
   setDestination: (s: string) => void;
+  onSwapStations: () => void;
   travelTime: string;
   setTravelTime: (t: string) => void;
   bufferMinutes: number;
@@ -39,6 +40,7 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
   setOrigin,
   destination,
   setDestination,
+  onSwapStations,
   travelTime,
   setTravelTime,
   bufferMinutes,
@@ -170,8 +172,9 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
           <div className="space-y-4 animate-fadeIn pt-2">
             <div className="grid grid-cols-1 sm:grid-cols-[1fr,auto,1fr] gap-2 items-center">
               <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">Origin Station</label>
+                <label htmlFor="trip-origin" className="block text-xs font-semibold text-slate-600 mb-1">Origin Station</label>
                 <select
+                  id="trip-origin"
                   value={origin}
                   onChange={(e) => setOrigin(e.target.value)}
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-medium text-slate-800 focus:outline-none"
@@ -183,17 +186,20 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
 
               <div className="flex justify-center pt-5">
                 <button
-                  onClick={() => { const temp = origin; setOrigin(destination); setDestination(temp); }}
+                  type="button"
+                  onClick={onSwapStations}
+                  aria-label="Swap origin and destination stations (Alt+S)"
                   className="p-2.5 rounded-xl bg-slate-100 hover:bg-sky-100 text-slate-600 border"
-                  title="Swap"
+                  title="Swap origin and destination stations"
                 >
                   <ArrowRightLeft className="w-4 h-4 sm:rotate-90" />
                 </button>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">Destination Station</label>
+                <label htmlFor="trip-destination" className="block text-xs font-semibold text-slate-600 mb-1">Destination Station</label>
                 <select
+                  id="trip-destination"
                   value={destination}
                   onChange={(e) => setDestination(e.target.value)}
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-medium text-slate-800 focus:outline-none"

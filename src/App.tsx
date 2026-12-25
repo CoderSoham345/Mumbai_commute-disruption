@@ -1,9 +1,10 @@
-/**
+﻿/**
  * @license
  * SPDX-License-Identifier: Apache-2.0
  */
 
 import React, { useState, useEffect } from 'react';
+import { getInitialRouteState, useRouteQuerySync } from './hooks/useRouteQuerySync';
 import { 
   analyzeCommute, 
   testBackendConnection,
@@ -11,6 +12,7 @@ import {
 } from './services/commuteAnalyzer';
 import { AnalysisResult, CommuteModeFilter, ScheduleRow, TimeShiftOption } from './types/commute';
 import { Navbar } from './components/Navbar';
+import { workspaceShortcut } from './utils/workspaceAccessibility';
 import { OverviewWorkbench } from './components/OverviewWorkbench';
 import { TransitMapView } from './components/TransitMapView';
 import { SchedulesView } from './components/SchedulesView';
@@ -20,9 +22,18 @@ import { StatusPingView } from './components/StatusPingView';
 export default function App() {
   const [activeView, setActiveView] = useState<number>(1);
 
+ feat/13-keyboard-aria-workspace
   const [origin, setOrigin] = useState('Bhandup');
   const [destination, setDestination] = useState('CSMT');
+  const [announcement, setAnnouncement] = useState('');
   const [travelTime, setTravelTime] = useState('12:30 PM');
+
+  const [initialRoute] = useState(getInitialRouteState);
+  const [origin, setOrigin] = useState(initialRoute.origin);
+  const [destination, setDestination] = useState(initialRoute.destination);
+  const [travelTime, setTravelTime] = useState(initialRoute.travelTime);
+  useRouteQuerySync(origin, destination, travelTime);
+ main
   const [bufferMinutes, setBufferMinutes] = useState<number>(30);
   const [modeFilter, setModeFilter] = useState<CommuteModeFilter>('All');
   const [rawAdvisoriesText, setRawAdvisoriesText] = useState(SUNDAY_MEGA_BLOCK_PACK);
@@ -36,6 +47,29 @@ export default function App() {
   const [isLoading, setIsLoading] = useState(false);
   const [selectedTimeShift, setSelectedTimeShift] = useState<TimeShiftOption | null>(null);
   const [selectedTrip, setSelectedTrip] = useState<ScheduleRow | null>(null);
+
+  const handleSwapStations = () => {
+    setOrigin(destination);
+    setDestination(origin);
+    setAnnouncement(`Stations swapped. Origin: ${destination}. Destination: ${origin}.`);
+  };
+
+  useEffect(() => {
+    const onWorkspaceKeyDown = (event: KeyboardEvent) => {
+      const action = workspaceShortcut(event);
+      if (!action) return;
+      event.preventDefault();
+      if (action.type === 'view') {
+        setActiveView(action.view);
+        // Focus follows navigation for keyboard and screen-reader users.
+        document.getElementById(`workspace-tab-${action.view}`)?.focus();
+      } else {
+        handleSwapStations();
+      }
+    };
+    window.addEventListener('keydown', onWorkspaceKeyDown);
+    return () => window.removeEventListener('keydown', onWorkspaceKeyDown);
+  }, [origin, destination]);
 
   const handleAnalyze = async () => {
     setIsLoading(true);
@@ -141,14 +175,18 @@ export default function App() {
         </div>
       )}
 
+      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">{announcement}</div>
+
       {/* Main View Container */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8">
+        <section id="workspace-panel-1" role="tabpanel" aria-labelledby="workspace-tab-1" tabIndex={0} hidden={activeView !== 1}>
         {activeView === 1 && (
           <OverviewWorkbench
             origin={origin}
             setOrigin={setOrigin}
             destination={destination}
             setDestination={setDestination}
+            onSwapStations={handleSwapStations}
             travelTime={travelTime}
             setTravelTime={setTravelTime}
             bufferMinutes={bufferMinutes}
@@ -165,7 +203,9 @@ export default function App() {
             onSelectTrip={(trip) => { setSelectedTrip(trip); setTravelTime(trip.adjustedDeparture); }}
           />
         )}
+        </section>
 
+        <section id="workspace-panel-2" role="tabpanel" aria-labelledby="workspace-tab-2" tabIndex={0} hidden={activeView !== 2}>
         {activeView === 2 && (
           <TransitMapView
             origin={origin}
@@ -176,7 +216,9 @@ export default function App() {
             timeShifts={analysisResult?.timeShifts || []}
           />
         )}
+        </section>
 
+        <section id="workspace-panel-3" role="tabpanel" aria-labelledby="workspace-tab-3" tabIndex={0} hidden={activeView !== 3}>
         {activeView === 3 && (
           <SchedulesView
             schedules={analysisResult?.schedules || []}
@@ -185,7 +227,9 @@ export default function App() {
             travelTime={travelTime}
           />
         )}
+        </section>
 
+        <section id="workspace-panel-4" role="tabpanel" aria-labelledby="workspace-tab-4" tabIndex={0} hidden={activeView !== 4}>
         {activeView === 4 && analysisResult && (
           <DiffSimulatorView
             analysisResult={analysisResult}
@@ -197,7 +241,9 @@ export default function App() {
             departureTime={travelTime}
           />
         )}
+        </section>
 
+        <section id="workspace-panel-5" role="tabpanel" aria-labelledby="workspace-tab-5" tabIndex={0} hidden={activeView !== 5}>
         {activeView === 5 && analysisResult && (
           <StatusPingView
             analysisResult={analysisResult}
@@ -207,7 +253,10 @@ export default function App() {
             selectedTimeShift={selectedTimeShift}
           />
         )}
+        </section>
       </main>
     </div>
   );
 }
+
+

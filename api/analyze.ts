@@ -16,10 +16,12 @@ export default async function handler(req: any, res: any) {
   }
 
   const { origin, destination, corridor, departureTime } = req.body || {};
-  if (!origin || !destination || !corridor || !departureTime) {
-    return res.status(400).json({ error: 'Missing required fields: origin, destination, corridor, departureTime' });
+  if (![origin, destination, corridor, departureTime].every(
+    value => typeof value === 'string' && value.trim().length > 0
+  )) {
+    return res.status(400).json({ error: 'Expected non-empty strings for: origin, destination, corridor, departureTime' });
   }
-  if (!STRICT_CLOCK_REGEX.test(String(departureTime).trim())) {
+  if (!STRICT_CLOCK_REGEX.test(departureTime.trim())) {
     return res.status(400).json({ error: 'Invalid departureTime format. Expected strict HH:MM AM/PM (e.g., 12:30 PM).' });
   }
 
@@ -27,7 +29,7 @@ export default async function handler(req: any, res: any) {
   const snapshot = await getActiveDisruptionsSnapshot();
 
   const matchedDisruptions = snapshot.disruptions.filter(
-    (d) => d.corridor.toLowerCase() === String(corridor).toLowerCase() || d.corridor === 'BEST'
+    (d) => d.corridor.toLowerCase() === corridor.toLowerCase() || d.corridor === 'BEST'
   );
   const filteredOutCount = snapshot.disruptions.length - matchedDisruptions.length;
 

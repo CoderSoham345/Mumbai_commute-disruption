@@ -6,6 +6,7 @@
 import React from 'react';
 import { Train, Settings2 } from 'lucide-react';
 import { AnalysisResult } from '../types/commute';
+import { nextWorkspaceTab } from '../utils/workspaceAccessibility';
 
 interface NavbarProps {
   activeView: number;
@@ -26,6 +27,15 @@ export const Navbar: React.FC<NavbarProps> = ({
   travelTime,
   onOpenSettings,
 }) => {
+  const handleTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, current: number) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const nextId = nextWorkspaceTab(current, event.key, views.length);
+    if (nextId === null) return;
+    event.preventDefault();
+    setActiveView(nextId);
+    document.getElementById(`workspace-tab-${nextId}`)?.focus();
+  };
+
   const views = [
     { id: 1, label: 'Route Workbench' },
     { id: 2, label: 'Interactive Map' },
@@ -70,6 +80,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           <button
             onClick={onOpenSettings}
+            aria-label="Configure backend API"
             className="p-2 rounded-xl text-slate-600 hover:bg-slate-100 border border-slate-200 transition-all bg-white"
             title="Configure Backend API"
           >
@@ -80,12 +91,19 @@ export const Navbar: React.FC<NavbarProps> = ({
 
       {/* Primary Navigation Ribbon (5 Dedicated Views with whitespace-nowrap) */}
       <div className="bg-[#F8FAFC] border-t border-[#E2E8F0] px-4 sm:px-6 lg:px-8">
-        <div className="max-w-7xl mx-auto flex items-center space-x-2 overflow-x-auto py-2.5 scrollbar-none">
+        <div role="tablist" aria-label="Workspace views" className="max-w-7xl mx-auto flex items-center space-x-2 overflow-x-auto py-2.5 scrollbar-none">
           {views.map((v) => {
             const isActive = activeView === v.id;
             return (
               <button
                 key={v.id}
+                type="button"
+                id={`workspace-tab-${v.id}`}
+                role="tab"
+                aria-selected={isActive}
+                aria-controls={`workspace-panel-${v.id}`}
+                tabIndex={isActive ? 0 : -1}
+                onKeyDown={event => handleTabKeyDown(event, v.id)}
                 onClick={() => setActiveView(v.id)}
                 className={`px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
                   isActive

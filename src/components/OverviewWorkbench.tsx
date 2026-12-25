@@ -25,6 +25,7 @@ interface OverviewWorkbenchProps {
   setOrigin: (s: string) => void;
   destination: string;
   setDestination: (s: string) => void;
+  onSwapStations: () => void;
   travelTime: string;
   setTravelTime: (t: string) => void;
   bufferMinutes: number;
@@ -46,6 +47,7 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
   setOrigin,
   destination,
   setDestination,
+  onSwapStations,
   travelTime,
   setTravelTime,
   bufferMinutes,
@@ -171,6 +173,7 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
           setOrigin={setOrigin}
           destination={destination}
           setDestination={setDestination}
+          onSwapStations={onSwapStations}
           travelTime={travelTime}
           setTravelTime={setTravelTime}
           bufferMinutes={bufferMinutes}
@@ -233,6 +236,12 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
             <span>{isLoading ? 'Analyzing...' : 'Run Full Diff Analysis'}</span>
           </button>
         </div>
+
+        <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+          {analysisResult
+            ? `Commute verdict: ${analysisResult.verdict}. ${analysisResult.matchedCount} matched disruptions.`
+            : isLoading ? 'Checking disruptions for your route.' : ''}
+        </p>
 
         {/* Quick Verdict Summary Card */}
         {analysisResult && (

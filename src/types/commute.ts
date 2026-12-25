@@ -23,12 +23,42 @@ export interface TransitLine {
   nodes: string[];
 }
 
+export type BestServiceType = 'AC' | 'NON-AC' | 'LIMITED';
+export type BestRouteStatus = 'ACTIVE' | 'CURTAILED' | 'DIVERTED';
+
+export interface BestRouteDiversion {
+  reason: string;
+  via: string;
+}
+
 export interface BestBusRoute {
   routeNo: string;
   name: string;
+  /** Full scheduled route, terminus to terminus. */
   stops: string[];
   durationMins: number;
   frequency: string;
+  serviceType: BestServiceType;
+  status: BestRouteStatus;
+  /** Stops currently served. Only set when status is CURTAILED (a subset of 'stops'). */
+  servedStops?: string[];
+  /** Details of the active detour. Only set when status is DIVERTED. */
+  diversion?: BestRouteDiversion;
+}
+
+/** How one BEST feeder route fits the commuter's selected trip. */
+export interface FeederAssessment {
+  routeNo: string;
+  name: string;
+  serviceType: BestServiceType;
+  status: BestRouteStatus;
+  /** Stops the route currently serves (equals the full route unless CURTAILED). */
+  servedStops: string[];
+  diversion?: BestRouteDiversion;
+  /** False when the route is CURTAILED and no longer reaches the trip's origin or destination. */
+  servesTrip: boolean;
+  recommended: boolean;
+  note: string;
 }
 
 export interface StationSegment {
@@ -72,6 +102,8 @@ export interface ScheduleRow {
   adjustedDurationMins: number;
   status: 'On Time' | 'Delayed' | 'Diverted' | 'Cancelled' | 'Congested' | 'Available';
   statusNote: string;
+  serviceType?: BestServiceType;
+  routeStatus?: BestRouteStatus;
   platformOrFrequency: string;
   stopByStop?: { station: string; timeOffsetMins: number }[];
 }
@@ -101,6 +133,10 @@ export interface RerouteComparison {
   peakBufferMins?: number;
   disruptionExposure: 'None' | 'Low' | 'Medium' | 'High';
   tradeOff: string;
+  /** BEST feeder behind this option, when type is 'BEST'. */
+  feederRouteNo?: string;
+  feederServiceType?: BestServiceType;
+  feederStatus?: BestRouteStatus;
 }
 
 export interface AnalyzeRequest {
@@ -142,6 +178,8 @@ verdict: VerdictLevel;
   mapAlerts: MapSegmentAlert[];
   timeShifts: TimeShiftOption[];
   reroutes: RerouteComparison[];
+  /** Per-feeder service type / status for the selected trip (absent from backend responses). */
+  feederRoutes?: FeederAssessment[];
   statusPingMessage: {
     casual: string;
     formal: string;

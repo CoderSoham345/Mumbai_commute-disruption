@@ -1,1 +1,7 @@
 @import "tailwindcss";
+
+/* Accessible focus indicators remain visible even on controls with focus:outline-none. */
+:is(button, a, input, textarea, select, [role="tab"], [role="tabpanel"]):focus-visible {
+  outline: 3px solid #1d4ed8;
+  outline-offset: 3px;
+}

@@ -1,9 +1,9 @@
-/**
+﻿/**
  * @license
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { 
   AlertTriangle, 
   CheckCircle2, 
@@ -13,10 +13,15 @@ import {
   Sparkles, 
   ChevronDown, 
   ChevronUp, 
-  Sliders
+  Sliders,
+  Bell
 } from 'lucide-react';
 import { AnalysisResult, TimeShiftOption } from '../types/commute';
+import { RouteStatusBadge, ServiceTypeBadge } from './BestRouteBadges';
 import { createDepartureReminderIcs, formatWhatsAppSummary } from '../services/commuteAnalyzer';
+import { getDepartureReminderTime, requestDepartureReminderPermission, showDepartureReminder } from '../utils/departureReminder';
+
+import { buildRouteShareUrl } from '../hooks/useRouteQuerySync';
 
 interface ShareCalendarExportProps {
   analysisResult: AnalysisResult;
@@ -28,13 +33,76 @@ interface ShareCalendarExportProps {
 
 export const ShareCalendarExport: React.FC<ShareCalendarExportProps> = ({ analysisResult, origin, destination, selectedTimeShift, departureTime }) => {
   const [whatsAppCopied, setWhatsAppCopied] = useState(false);
+  const [reminderMessage, setReminderMessage] = useState('');
+  const [reminderScheduled, setReminderScheduled] = useState(false);
+  const [reminderPending, setReminderPending] = useState(false);
+  const reminderTimer = useRef<number | null>(null);
+  const reminderRequest = useRef(0);
   const recommended = analysisResult.timeShifts.find(option => option.isBestWindow) ?? selectedTimeShift ?? analysisResult.timeShifts[0] ?? { label: 'Selected departure', departureTime };
   const disruptionReason = analysisResult.matchedAlerts[0]?.rawText ?? analysisResult.explanation;
   const shareInput = { origin, destination, departureTime: selectedTimeShift?.departureTime ?? departureTime, recommendedWindow: { label: recommended.label, departureTime: recommended.departureTime }, disruptionReason };
 
+  useEffect(() => {
+    setReminderMessage('');
+    setReminderScheduled(false);
+    setReminderPending(false);
+    return () => {
+      reminderRequest.current += 1;
+      if (reminderTimer.current !== null) window.clearTimeout(reminderTimer.current);
+      reminderTimer.current = null;
+    };
+  }, [origin, destination, recommended.departureTime]);
+
+  const toggleBrowserReminder = async () => {
+    if (reminderTimer.current !== null) {
+      window.clearTimeout(reminderTimer.current);
+      reminderTimer.current = null;
+      setReminderScheduled(false);
+      setReminderMessage('Departure reminder cancelled.');
+      return;
+    }
+
+    const request = ++reminderRequest.current;
+    setReminderPending(true);
+    setReminderMessage('');
+    const notification = window.Notification;
+    const permission = await requestDepartureReminderPermission(notification);
+    if (request !== reminderRequest.current) return;
+    setReminderPending(false);
+
+    if (permission !== 'granted') {
+      setReminderMessage(permission === 'unsupported' ? 'Browser notifications are not supported here. Use the .ics reminder instead.' :
+        permission === 'denied' ? 'Notifications are blocked. Allow them in your browser site settings or use the .ics reminder.' :
+        permission === 'default' ? 'Notification permission was not granted. You can try again or use the .ics reminder.' :
+        'Could not request notification permission. Use the .ics reminder instead.');
+      return;
+    }
+
+    const reminderTime = getDepartureReminderTime(recommended.departureTime, new Date());
+    if (!reminderTime) {
+      setReminderMessage('The recommended departure time is invalid. Choose another departure.');
+      return;
+    }
+    reminderTimer.current = window.setTimeout(() => {
+      reminderTimer.current = null;
+      setReminderScheduled(false);
+      setReminderMessage(showDepartureReminder(notification, origin, destination, recommended.departureTime) ?
+        'Departure reminder sent.' : 'Could not display the reminder. Check browser notification settings or use the .ics reminder.');
+    }, Math.max(0, reminderTime.getTime() - Date.now()));
+    setReminderScheduled(true);
+    setReminderMessage(`Reminder scheduled for ${reminderTime.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}.`);
+  };
+
   const copyWhatsAppSummary = async () => {
     try {
-      await navigator.clipboard.writeText(formatWhatsAppSummary(shareInput));
+      const shareUrl = buildRouteShareUrl(
+        origin,
+        destination,
+        selectedTimeShift?.departureTime ?? departureTime
+      );
+      await navigator.clipboard.writeText(
+        `${formatWhatsAppSummary(shareInput)}\n\nOpen this commute: ${shareUrl}`
+      );
       setWhatsAppCopied(true);
       window.setTimeout(() => setWhatsAppCopied(false), 2500);
     } catch (error) {
@@ -65,7 +133,39 @@ export const ShareCalendarExport: React.FC<ShareCalendarExportProps> = ({ analys
         <Sparkles className="w-4 h-4" />Export .ics Reminder
       </button>
     </div>
+    <button type="button" onClick={toggleBrowserReminder} disabled={reminderPending} className="w-full py-2.5 px-3 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white font-bold text-xs transition-colors flex items-center justify-center gap-2">
+      <Bell className="w-4 h-4" />{reminderPending ? 'Waiting for permission...' : reminderScheduled ? 'Cancel Browser Reminder' : 'Set Browser Reminder (15 min before)'}
+    </button>
+    <p className="text-[11px] text-slate-500">Keep this simulator open until the reminder arrives. Leaving it or changing the recommended trip cancels the reminder.</p>
+    <p role="status" className="text-[11px] font-medium text-slate-700">{reminderMessage}</p>
   </div>;
+};
+
+/** Lists every BEST feeder with its AC / LTD badge and any curtailment or diversion for the selected trip. */
+export const BestFeederStatusPanel: React.FC<{ analysisResult: AnalysisResult }> = ({ analysisResult }) => {
+  const feeders = analysisResult.feederRoutes;
+  if (!feeders || feeders.length === 0) return null;
+  return (
+    <section aria-labelledby="best-feeder-status-heading" className="bg-white/95 backdrop-blur-md rounded-3xl p-5 border border-amber-200 shadow-xl">
+      <h3 id="best-feeder-status-heading" className="text-xs font-bold text-slate-900 mb-1">BEST Feeder Service Status</h3>
+      <p className="text-[11px] text-slate-500 mb-3">Service type and current route status (sample data). Curtailed routes are not recommended when they no longer reach your stop.</p>
+      <ul className="space-y-2">
+        {feeders.map(feeder => (
+          <li key={feeder.routeNo} className={`p-2.5 rounded-xl border text-xs space-y-1 ${feeder.status === 'DIVERTED' ? 'bg-rose-50 border-rose-300' : feeder.status === 'CURTAILED' ? 'bg-amber-50 border-amber-300' : 'bg-slate-50 border-slate-200'}`}>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="font-bold text-slate-900">{feeder.routeNo}</span>
+              <ServiceTypeBadge serviceType={feeder.serviceType} />
+              <RouteStatusBadge status={feeder.status} />
+              {feeder.recommended && <span className="px-1.5 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-black">RECOMMENDED</span>}
+              {!feeder.servesTrip && <span className="px-1.5 py-0.5 rounded-full bg-slate-700 text-white text-[10px] font-black">NOT FOR THIS TRIP</span>}
+            </div>
+            <p className="text-[11px] text-slate-600">{feeder.name}</p>
+            {feeder.status !== 'ACTIVE' && <p className="text-[11px] font-semibold text-slate-800">{feeder.note}</p>}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 };
 
 interface SimulatorVerdictPanelProps {
@@ -303,6 +403,8 @@ export const SimulatorVerdictPanel: React.FC<SimulatorVerdictPanelProps> = ({
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <span className="font-bold text-slate-800">{reroute.name}</span>
+                    {reroute.feederServiceType && <ServiceTypeBadge serviceType={reroute.feederServiceType} />}
+                    {reroute.feederStatus && <RouteStatusBadge status={reroute.feederStatus} />}
                     {reroute.type === 'BEST' && (reroute.peakBufferMins ?? 0) > 0 && (
                       <span className="px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 font-semibold text-[10px]">
                         +{reroute.peakBufferMins}m Peak Buffer
@@ -317,6 +419,9 @@ export const SimulatorVerdictPanel: React.FC<SimulatorVerdictPanelProps> = ({
           </div>
         </div>
       )}
+
+      {/* 3b. BEST feeder service type / status */}
+      <BestFeederStatusPanel analysisResult={analysisResult} />
 
       {/* 4. One-Tap Status Ping */}
       <div className="bg-gradient-to-br from-slate-900 to-indigo-950 text-white rounded-3xl p-5 shadow-xl relative overflow-hidden">
@@ -343,3 +448,4 @@ export const SimulatorVerdictPanel: React.FC<SimulatorVerdictPanelProps> = ({
     </div>
   );
 };
+

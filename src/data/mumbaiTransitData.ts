@@ -106,12 +106,35 @@ export const CORRIDOR_LINES: TransitLine[] = [
   }
 ];
 
+/**
+ * BEST feeder routes with their current service type and status.
+ *
+ * NOTE: serviceType / status / servedStops / diversion are ILLUSTRATIVE SAMPLE DATA used to exercise
+ * the recommender and UI; they do not describe real BEST route closures or detours.
+ * - serviceType: 'AC' (A-xxx conversion), 'NON-AC' (regular) or 'LIMITED' (Ltd, limited-stop).
+ * - status: 'ACTIVE', 'CURTAILED' (terminus shortened, see servedStops) or 'DIVERTED' (see diversion).
+ */
 export const BEST_BUS_ROUTES: BestBusRoute[] = [
-  { routeNo: '398 Ltd', name: 'Bhandup Station W to Powai IIT', stops: ['Bhandup Station (W)', 'Kanjurmarg', 'Powai IIT Main Gate', 'Hiranandani'], durationMins: 35, frequency: 'Every 12 mins' },
-  { routeNo: '496 Ltd', name: 'Bhandup to Sion Circle via LBS Marg', stops: ['Bhandup', 'Ghatkopar', 'Kurla', 'Sion Circle'], durationMins: 50, frequency: 'Every 15 mins' },
-  { routeNo: '311', name: 'Kurla Depot to Bandra Station W', stops: ['Kurla Depot', 'Sion', 'Dharavi', 'Bandra Station (W) Depot'], durationMins: 40, frequency: 'Every 10 mins' },
-  { routeNo: '321', name: 'Kurla Depot to BKC & Bandra', stops: ['Kurla Depot', 'BKC', 'Bandra Station (W) Depot'], durationMins: 30, frequency: 'Every 12 mins' },
-  { routeNo: 'A-422', name: 'Bandra to Andheri Station E', stops: ['Bandra', 'Santacruz', 'Andheri Station (E) Agarkar Chowk'], durationMins: 45, frequency: 'Every 15 mins' },
+  {
+    routeNo: '398 Ltd', name: 'Bhandup Station W to Powai IIT', stops: ['Bhandup Station (W)', 'Kanjurmarg', 'Powai IIT Main Gate', 'Hiranandani'], durationMins: 35, frequency: 'Every 12 mins',
+    serviceType: 'LIMITED', status: 'DIVERTED', diversion: { reason: 'Road repair work', via: 'JVLR / Powai' },
+  },
+  {
+    routeNo: '496 Ltd', name: 'Bhandup to Sion Circle via LBS Marg', stops: ['Bhandup', 'Ghatkopar', 'Kurla', 'Sion Circle'], durationMins: 50, frequency: 'Every 15 mins',
+    serviceType: 'LIMITED', status: 'CURTAILED', servedStops: ['Bhandup', 'Ghatkopar', 'Kurla'],
+  },
+  {
+    routeNo: '311', name: 'Kurla Depot to Bandra Station W', stops: ['Kurla Depot', 'Sion', 'Dharavi', 'Bandra Station (W) Depot'], durationMins: 40, frequency: 'Every 10 mins',
+    serviceType: 'NON-AC', status: 'ACTIVE',
+  },
+  {
+    routeNo: '321', name: 'Kurla Depot to BKC & Bandra', stops: ['Kurla Depot', 'BKC', 'Bandra Station (W) Depot'], durationMins: 30, frequency: 'Every 12 mins',
+    serviceType: 'NON-AC', status: 'DIVERTED', diversion: { reason: 'Metro construction detour', via: 'Kalanagar Junction' },
+  },
+  {
+    routeNo: 'A-422', name: 'Bandra to Andheri Station E', stops: ['Bandra', 'Santacruz', 'Andheri Station (E) Agarkar Chowk'], durationMins: 45, frequency: 'Every 15 mins',
+    serviceType: 'AC', status: 'ACTIVE',
+  },
 ];
 export const BEST_ROUTE_PATHS = BEST_BUS_ROUTES.map(route => route.stops);
 

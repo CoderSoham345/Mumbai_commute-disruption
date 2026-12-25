@@ -5,7 +5,7 @@
 
 import React, { useState } from 'react';
 import { AnalysisResult, TimeShiftOption } from '../types/commute';
-import { ShareCalendarExport } from './SimulatorVerdictPanel';
+import { BestFeederStatusPanel, ShareCalendarExport } from './SimulatorVerdictPanel';
 
 interface DiffSimulatorViewProps {
   analysisResult: AnalysisResult;
@@ -143,6 +143,10 @@ export const DiffSimulatorView: React.FC<DiffSimulatorViewProps> = ({
             </div>
           </div>
         </div>
+      </section>
+
+      <section className="lg:col-span-12">
+        <BestFeederStatusPanel analysisResult={analysisResult} />
       </section>
 
       <section className="lg:col-span-12">

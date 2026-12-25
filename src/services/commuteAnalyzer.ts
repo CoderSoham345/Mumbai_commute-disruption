@@ -1,4 +1,8 @@
+ feat/20-station-access-advisories
 import type { AnalysisResult, ScheduleRow, CommuteModeFilter, SeverityType, CorridorType, StationAccessAdvisory } from '../types/commute';
+
+import type { AnalysisResult, ScheduleRow, CommuteModeFilter, SeverityType, CorridorType, BestBusRoute, FeederAssessment } from '../types/commute';
+
 import { BEST_BUS_ROUTES, CORRIDOR_STATIONS, SUNDAY_MEGA_BLOCK_PACK, WEEKDAY_PEAK_PACK } from '../data/mumbaiTransitData';
 
 export { CORRIDOR_STATIONS, SUNDAY_MEGA_BLOCK_PACK, WEEKDAY_PEAK_PACK };
@@ -8,13 +12,24 @@ export const QUICK_PRESETS = [
   { label: 'BEST Feeder: Bhandup Station (W) → Powai IIT', origin: 'Bhandup Station (W)', destination: 'Powai IIT Main Gate', time: '09:00 AM', packet: SUNDAY_MEGA_BLOCK_PACK },
 ];
 
-export const parseClock = (value: string): number | null => {
-  const match = /^(0[1-9]|1[0-2]):([0-5]\d)\s(AM|PM)$/i.exec(value.trim());
-  if (!match) return null;
-  let hour = Number(match[1]) % 12;
-  if (match[3].toUpperCase() === 'PM') hour += 12;
-  return hour * 60 + Number(match[2]);
-};
+export function normalizeTimeInput(raw: string): number | null {
+  const value = raw.trim();
+  const twelve = /^(0?[1-9]|1[0-2]):([0-5]\d)\s*(AM|PM)$/i.exec(value);
+  if (twelve) return (Number(twelve[1]) % 12 + (twelve[3].toUpperCase() === 'PM' ? 12 : 0)) * 60 + Number(twelve[2]);
+  if (value === '24:00') return 0;
+  const twentyFour = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value);
+  return twentyFour ? Number(twentyFour[1]) * 60 + Number(twentyFour[2]) : null;
+}
+export const parseClock = normalizeTimeInput;
+
+// Disruption intervals are start-inclusive and end-exclusive.
+export function overlapsTravelWindow(departure: number, buffer: number, start: number, end: number): boolean {
+  if (start === end) return false;
+  const finish = end < start ? end + 1440 : end;
+  return [-1440, 0, 1440].some(offset =>
+    departure + buffer >= start + offset && departure - buffer < finish + offset
+  );
+}
 const formatClock = (minutes: number) => {
   const n = ((minutes % 1440) + 1440) % 1440;
   const h = Math.floor(n / 60);
@@ -38,11 +53,9 @@ const inferCorridor = (text: string): CorridorType => {
 };
 const inferSeverity = (text: string): SeverityType => /block/i.test(text) ? 'Block' : /cancel|suspend/i.test(text) ? 'Cancellation' : /divert|rerout/i.test(text) ? 'Diversion' : /delay|slow|snag|bunch/i.test(text) ? 'Delay' : 'Maintenance';
 function extractWindow(text: string): { start: string; end: string } | null {
-  const times = [...text.matchAll(/\b(?:0?[1-9]|1[0-2]):[0-5]\d\s?(?:AM|PM)\b/gi)].map(m => m[0].replace(/\s+/g, ' ').toUpperCase());
+  const times = [...text.matchAll(/(?<![\w:])\d{1,2}:\d{1,2}(?:\s*(?:AM|PM))?(?![\w:])/gi)];
   if (times.length < 2) return null;
-  // Canonicalize to the strict API clock form.
-  const canon = times.slice(0, 2).map(t => { const m = /^(\d{1,2}):(\d{2})\s?(AM|PM)$/.exec(t)!; return `${m[1].padStart(2, '0')}:${m[2]} ${m[3]}`; });
-  return { start: canon[0], end: canon[1] };
+  return { start: times[0][0], end: times[1][0] };
 }
 const segmentFor = (text: string) => {
   const m = /between\s+(.+?)\s+and\s+(.+?)(?=\s+(?:from|on|during|causing)|[.;]|$)/i.exec(text);
@@ -157,13 +170,46 @@ export function calculateFeederBuffer(routeId: string, departureMinutes: number)
   return ROUTE_PEAK_BUFFERS[routeId] ?? 10;
 }
 
+const normalizeStop = (name: string) => name.toLowerCase().replace(/\([^)]*\)/g, ' ').replace(/\b(station|depot)\b/g, ' ').replace(/\s+/g, ' ').trim();
+const STATUS_RANK = { ACTIVE: 0, DIVERTED: 1, CURTAILED: 2 } as const;
+
+/**
+ * Assesses every BEST feeder against the selected trip and ranks them: ACTIVE first, then DIVERTED,
+ * then CURTAILED. A CURTAILED route whose currently served stops no longer reach the trip's origin or
+ * destination is marked servesTrip=false and is never recommended. Only routes that run between the
+ * trip's endpoints are candidates; when none do, every route is a generic candidate.
+ */
+export function assessBestFeeders(origin: string, destination: string, routes: BestBusRoute[] = BEST_BUS_ROUTES): FeederAssessment[] {
+  const o = normalizeStop(origin), d = normalizeStop(destination);
+  const has = (stops: string[], stop: string) => stops.some(s => normalizeStop(s) === stop);
+  const direct = routes.filter(r => has(r.stops, o) && has(r.stops, d));
+  const candidates = direct.length ? direct : routes;
+  const assessed: FeederAssessment[] = routes.map(route => {
+    const servedStops = route.status === 'CURTAILED' ? (route.servedStops ?? route.stops) : route.stops;
+    const isCandidate = candidates.includes(route);
+    const servesTrip = !(direct.length && isCandidate) || (has(servedStops, o) && has(servedStops, d));
+    const dropped = route.stops.filter(s => !servedStops.includes(s));
+    const note = route.status === 'CURTAILED'
+      ? (servesTrip ? 'Curtailed: now runs only to ' + servedStops[servedStops.length - 1] + (dropped.length ? ' (no service to ' + dropped.join(', ') + ')' : '') + '.' : 'Curtailed: no longer reaches ' + (has(servedStops, d) ? origin : destination) + '. Not recommended for this trip.')
+      : route.status === 'DIVERTED' && route.diversion
+      ? 'Diverted via ' + route.diversion.via + ' (' + route.diversion.reason + '). Allow extra travel time.'
+      : 'Running on the normal route.';
+    return { routeNo: route.routeNo, name: route.name, serviceType: route.serviceType, status: route.status, servedStops, diversion: route.diversion, servesTrip, recommended: false, note };
+  });
+  const order = (a: FeederAssessment) => STATUS_RANK[a.status] + (a.servesTrip ? 0 : 10) + (candidates.some(r => r.routeNo === a.routeNo) ? 0 : 5);
+  const ranked = assessed.map((a, i) => ({ a, i })).sort((x, y) => order(x.a) - order(y.a) || x.i - y.i).map(x => x.a);
+  const pick = ranked.find(a => a.servesTrip && candidates.some(r => r.routeNo === a.routeNo));
+  if (pick) pick.recommended = true;
+  return ranked;
+}
+
 export interface AnalyzeInput { origin: string; destination: string; departure_time: string; buffer_minutes?: number; mode?: CommuteModeFilter; advisories_text?: string; tone?: 'casual' | 'formal'; }
 export function analyzeCommuteLocal(request: AnalyzeInput): AnalysisResult {
   if (request.origin.trim().toLowerCase() === request.destination.trim().toLowerCase()) {
     throw new Error('origin and destination must be different');
   }
   const dep = parseClock(request.departure_time);
-  if (dep === null) throw new Error('departure_time must use HH:MM AM/PM format');
+  if (dep === null) throw new Error('departure_time must use a valid 12-hour or 24-hour clock');
   const buffer = request.buffer_minutes ?? 30;
   if (!Number.isInteger(buffer) || buffer < 0 || buffer > 240) throw new Error('buffer_minutes must be an integer from 0 to 240');
   const mode = request.mode ?? 'All';
@@ -180,9 +226,9 @@ export function analyzeCommuteLocal(request: AnalyzeInput): AnalysisResult {
     const item = { id: `adv-${i + 1}`, rawText: text, corridor, severity: inferSeverity(text), affectedSegment: segment ?? { from: '', to: '' }, timeWindow: { start: window?.start ?? '', end: window?.end ?? '', isSpecified: Boolean(window) }, summary: text.slice(0, 120) };
     let reason: string | null = null;
     if (window) {
-      const a = parseClock(window.start)!, b = parseClock(window.end)!;
-      const from = Math.max(0, dep - buffer), to = dep + buffer;
-      if (!(from <= b && to >= a)) reason = 'Outside Travel Window';
+      const a = normalizeTimeInput(window.start), b = normalizeTimeInput(window.end);
+      if (a === null || b === null) reason = 'Invalid Time Window';
+      else if (!overlapsTravelWindow(dep, buffer, a, b)) reason = 'Outside Travel Window';
     }
     if (!reason && mode === 'Train' && corridor === 'BEST' || !reason && mode === 'BEST' && corridor !== 'BEST') reason = 'Different Corridor';
     if (!reason && corridor !== 'BEST' && routeCorridors.size && !routeCorridors.has(corridor)) reason = 'Different Corridor';
@@ -206,11 +252,22 @@ export function analyzeCommuteLocal(request: AnalyzeInput): AnalysisResult {
     const time = formatClock(dep + (i - 1) * 15), blocked = impacted && i === 2;
     schedules.push({ id: `train-${request.origin}-${request.destination}-${i}`, mode: 'Train', lineOrRoute: `${i % 2 ? 'Slow' : 'Fast'} Local · ${i + 1}`, trainType: i % 2 ? 'Slow' : 'Fast', scheduledDeparture: time, adjustedDeparture: time, durationMins: 45, adjustedDurationMins: blocked ? 70 : 45, status: blocked ? 'Cancelled' : 'Available', statusNote: blocked ? 'Affected by matched advisory' : 'Scheduled service', platformOrFrequency: `Platform ${(i % 3) + 1}` });
   }
-  if (mode !== 'Train') BEST_BUS_ROUTES.forEach((bus, i) => schedules.push({ id: `best-${bus.routeNo}-${request.origin}-${request.destination}`, mode: 'BEST', lineOrRoute: `${bus.routeNo} (${bus.name})`, scheduledDeparture: formatClock(dep + i * 12), adjustedDeparture: formatClock(dep + i * 12), durationMins: bus.durationMins, adjustedDurationMins: bus.durationMins, status: 'Available', statusNote: bus.frequency, platformOrFrequency: bus.frequency, stopByStop: bus.stops.map((station, j) => ({ station, timeOffsetMins: j * 10 })) }));
-  const feederBuffer = calculateFeederBuffer(BEST_BUS_ROUTES[0]?.routeNo ?? '398 Ltd', dep);
+  const feederRoutes = assessBestFeeders(request.origin, request.destination);
+  if (mode !== 'Train') feederRoutes.forEach((feeder, i) => {
+    const bus = BEST_BUS_ROUTES.find(r => r.routeNo === feeder.routeNo)!;
+    const status: ScheduleRow['status'] = feeder.status === 'DIVERTED' ? 'Diverted' : !feeder.servesTrip ? 'Cancelled' : 'Available';
+    const statusNote = feeder.status === 'ACTIVE' ? bus.frequency : `${feeder.note} ${bus.frequency}`;
+    schedules.push({ id: `best-${bus.routeNo}-${request.origin}-${request.destination}`, mode: 'BEST', lineOrRoute: `${bus.routeNo} (${bus.name})`, scheduledDeparture: formatClock(dep + i * 12), adjustedDeparture: formatClock(dep + i * 12), durationMins: bus.durationMins, adjustedDurationMins: bus.durationMins, status, statusNote, serviceType: bus.serviceType, routeStatus: bus.status, platformOrFrequency: bus.frequency, stopByStop: feeder.servedStops.map((station, j) => ({ station, timeOffsetMins: j * 10 })) });
+  });
+  const recommendedFeeder = feederRoutes.find(f => f.recommended);
+  const feederBuffer = recommendedFeeder ? calculateFeederBuffer(recommendedFeeder.routeNo, dep) : 0;
+  const bestOption = recommendedFeeder
+    ? { name: `BEST bus ${recommendedFeeder.routeNo}`, type: 'BEST' as const, travelTimeMins: 55 + feederBuffer, delayMins: feederBuffer, peakBufferMins: feederBuffer, disruptionExposure: recommendedFeeder.status === 'DIVERTED' ? 'Medium' as const : 'None' as const, feederRouteNo: recommendedFeeder.routeNo, feederServiceType: recommendedFeeder.serviceType, feederStatus: recommendedFeeder.status,
+        tradeOff: recommendedFeeder.status === 'DIVERTED' ? `Route ${recommendedFeeder.routeNo} is diverted: ${recommendedFeeder.note}` : feederBuffer > 0 ? `Avoids railway disruptions; includes +${feederBuffer}m peak-hour road congestion buffer.` : 'Avoids railway disruptions; road traffic may vary.' }
+    : { name: 'BEST bus route', type: 'BEST' as const, travelTimeMins: 55, delayMins: 0, peakBufferMins: 0, disruptionExposure: 'High' as const, tradeOff: 'No BEST feeder currently serves this trip (affected routes are curtailed). Use rail or another route.' };
   const rerouteOptions = [
     { name: 'Fast Local', type: 'Train' as const, travelTimeMins: 45, delayMins: impacted ? 10 : 0, disruptionExposure: 'Low' as const, tradeOff: 'Faster rail alternative where available.' },
-    { name: 'BEST bus route', type: 'BEST' as const, travelTimeMins: 55 + feederBuffer, delayMins: feederBuffer, peakBufferMins: feederBuffer, disruptionExposure: 'None' as const, tradeOff: feederBuffer > 0 ? `Avoids railway disruptions; includes +${feederBuffer}m peak-hour road congestion buffer.` : 'Avoids railway disruptions; road traffic may vary.' },
+    bestOption,
   ];
   const stationAccessAdvisories = getStationAccessAdvisories(
     request.origin,
@@ -221,7 +278,11 @@ export function analyzeCommuteLocal(request: AnalyzeInput): AnalysisResult {
   );
   const verdict = impacted ? 'REROUTE NEEDED' as const : 'NO IMPACT' as const;
   const ping = impacted ? `Commute ${request.origin} to ${request.destination}: disruption detected. Consider a reroute.` : `Commute ${request.origin} to ${request.destination}: no matching disruption found.`;
+ feat/20-station-access-advisories
   return { verdict, stationAccessAdvisories, estimatedDelay: impacted ? '+25m' : '0 mins', matchedCount: matchedAlerts.length, filteredCount: filteredAlerts.length, explanation: impacted ? `${matchedAlerts.length} advisory matches the route and departure window.` : 'No advisory matches this route and departure window.', alternativeAction: impacted ? 'Consider Fast Local or a BEST alternative.' : 'Proceed as planned.', matchedAlerts, filteredAlerts, schedules, mapAlerts: matchedAlerts.map(a => ({ from: a.affectedSegment.from, to: a.affectedSegment.to, corridor: a.corridor, severity: a.severity })), timeShifts, reroutes: rerouteOptions, statusPingMessage: { casual: ping, formal: ping }, engineMode: 'Backend API' };
+
+  return { verdict, estimatedDelay: impacted ? '+25m' : '0 mins', matchedCount: matchedAlerts.length, filteredCount: filteredAlerts.length, explanation: impacted ? `${matchedAlerts.length} advisory matches the route and departure window.` : 'No advisory matches this route and departure window.', alternativeAction: impacted ? 'Consider Fast Local or a BEST alternative.' : 'Proceed as planned.', matchedAlerts, filteredAlerts, schedules, mapAlerts: matchedAlerts.map(a => ({ from: a.affectedSegment.from, to: a.affectedSegment.to, corridor: a.corridor, severity: a.severity })), timeShifts, reroutes: rerouteOptions, feederRoutes, statusPingMessage: { casual: ping, formal: ping }, engineMode: 'Backend API' };
+
 }
 
 export async function analyzeCommuteClient(input: { origin: string; destination: string; travelTime: string; bufferMinutes: number; modeFilter: CommuteModeFilter; advisoriesText: string; tone: 'casual' | 'formal'; useBackend: boolean; backendBaseUrl: string }): Promise<AnalysisResult> {
@@ -271,15 +332,16 @@ const foldIcsLine = (line: string) => {
   folded.push(current);
   return folded.join('\r\n');
 };
-const icsLocalDateTime = (date: Date) => `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}${String(date.getDate()).padStart(2, '0')}T${String(date.getHours()).padStart(2, '0')}${String(date.getMinutes()).padStart(2, '0')}00`;
+const IST_OFFSET_MS = 330 * 60_000;
+const icsLocalDateTime = (date: Date) => new Date(date.getTime() + IST_OFFSET_MS).toISOString().replace(/[-:]/g, '').slice(0, 15);
 
 /** Creates a calendar event at the selected recommended departure time. */
 export function createDepartureReminderIcs(input: ShareSummaryInput & { eventDate: Date }): string {
   const minutes = parseClock(input.recommendedWindow.departureTime);
-  if (minutes === null) throw new Error('Recommended departure must use HH:MM AM/PM format');
-  const start = new Date(input.eventDate);
-  start.setHours(Math.floor(minutes / 60), minutes % 60, 0, 0);
-  if (start.getTime() <= input.eventDate.getTime()) start.setDate(start.getDate() + 1);
+  if (minutes === null) throw new Error('Recommended departure must use a valid 12-hour or 24-hour clock');
+  const local = new Date(input.eventDate.getTime() + IST_OFFSET_MS);
+  const start = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate(), 0, minutes) - IST_OFFSET_MS);
+  if (start.getTime() <= input.eventDate.getTime()) start.setUTCDate(start.getUTCDate() + 1);
   const end = new Date(start.getTime() + 15 * 60_000);
   const stamp = input.eventDate.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
   const uid = `${start.getTime()}-${encodeURIComponent(`${input.origin}-${input.destination}`)}@mumbai-commute.local`;
@@ -290,7 +352,8 @@ export function createDepartureReminderIcs(input: ShareSummaryInput & { eventDat
   ].join('\n');
   return [
     'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Mumbai Commute Disruption//Departure Reminder//EN', 'CALSCALE:GREGORIAN',
-    'BEGIN:VEVENT', `UID:${uid}`, `DTSTAMP:${stamp}`, `DTSTART:${icsLocalDateTime(start)}`, `DTEND:${icsLocalDateTime(end)}`,
+    'BEGIN:VTIMEZONE', 'TZID:Asia/Kolkata', 'BEGIN:STANDARD', 'DTSTART:19700101T000000', 'TZOFFSETFROM:+0530', 'TZOFFSETTO:+0530', 'TZNAME:IST', 'END:STANDARD', 'END:VTIMEZONE',
+    'BEGIN:VEVENT', `UID:${uid}`, `DTSTAMP:${stamp}`, `DTSTART;TZID=Asia/Kolkata:${icsLocalDateTime(start)}`, `DTEND;TZID=Asia/Kolkata:${icsLocalDateTime(end)}`,
     `SUMMARY:${escapeIcsText(`Depart: ${input.origin} to ${input.destination}`)}`,
     `DESCRIPTION:${escapeIcsText(description)}`,
     'BEGIN:VALARM', 'TRIGGER:-PT15M', 'ACTION:DISPLAY', 'DESCRIPTION:Time to leave for your commute', 'END:VALARM',
