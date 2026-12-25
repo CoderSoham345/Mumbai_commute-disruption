@@ -135,7 +135,6 @@ test('filters BEST feeder routes accurately in BEST mode', () => {
   assert.ok(result.schedules.every(s => s.mode === 'BEST'));
 });
 
- feat/20-station-access-advisories
 test('shows Dadar, Kurla and CSMT station access advisories on the Bhandup-CSMT route', () => {
   const result = analyzeCommuteLocal({
     ...base,
@@ -181,6 +180,7 @@ test('does not show railway station access advisories on an unrelated BEST-only 
   });
 
   assert.deepEqual(result.stationAccessAdvisories, []);
+});
 
 test('every BEST feeder route has a service type and status, with details where required', () => {
   for (const route of BEST_BUS_ROUTES) {
