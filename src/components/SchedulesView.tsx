@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { BEST_BUS_ROUTES } from '../data/mumbaiTransitData';
 import { ScheduleRow } from '../types/commute';
 
@@ -20,7 +20,12 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
   const [serviceFilter, setServiceFilter] = useState<'All' | 'Train' | 'BEST'>('All');
   const [selectedRow, setSelectedRow] = useState<ScheduleRow | null>(null);
 
-  const visibleSchedules = schedules.filter(row => serviceFilter === 'All' || row.mode === serviceFilter);
+  const byMode = useMemo(() => {
+    const groups: Record<ScheduleRow['mode'], ScheduleRow[]> = { Train: [], BEST: [] };
+    for (const row of schedules) groups[row.mode].push(row);
+    return groups;
+  }, [schedules]);
+  const visibleCount = serviceFilter === 'All' ? schedules.length : byMode[serviceFilter].length;
 
   return (
     <div className="space-y-6 pb-12">
@@ -48,7 +53,7 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
 
       <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">
         {serviceFilter === 'All' ? 'All services' : serviceFilter === 'Train' ? 'Suburban trains' : 'BEST buses'}:
-        {' '}{visibleSchedules.length} available schedule rows.
+        {' '}{visibleCount} available schedule rows.
         {selectedRow ? ` Selected service ${selectedRow.lineOrRoute}, ${selectedRow.status}.` : ''}
       </p>
 
@@ -65,7 +70,7 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {visibleSchedules.filter(row => row.mode === 'Train').map((row) => (
+                {byMode.Train.map((row) => (
                   <tr key={row.id} onClick={() => setSelectedRow(row)} className="hover:bg-blue-50/50 transition-colors cursor-pointer">
                     <td className="p-3 font-bold text-slate-900"><button type="button" aria-pressed={selectedRow?.id === row.id} aria-label={`Select train ${row.lineOrRoute}; status ${row.status}`} onClick={() => setSelectedRow(row)} className="text-left hover:underline">{row.lineOrRoute}</button></td><td className="p-3 text-slate-600">{origin} → {destination}</td><td className="p-3 font-mono text-slate-700">{row.scheduledDeparture}</td><td className="p-3 font-mono font-bold text-slate-900">{row.adjustedDeparture}</td><td className="p-3 text-slate-600 truncate">{row.platformOrFrequency} · {row.statusNote}</td><td className="p-3"><span className="inline-block max-w-full whitespace-normal break-words px-2.5 py-1 rounded-full text-[10px] font-black bg-slate-100 text-slate-800">{row.status}</span></td>
                   </tr>
@@ -94,7 +99,7 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {visibleSchedules.filter(row => row.mode === 'BEST').map((row) => (
+                {byMode.BEST.map((row) => (
                   <tr key={row.id} onClick={() => setSelectedRow(row)} className="hover:bg-amber-50/50 transition-colors cursor-pointer">
                     <td className="p-3 font-bold text-slate-900"><button type="button" aria-pressed={selectedRow?.id === row.id} aria-label={`Select bus ${row.lineOrRoute}; status ${row.status}`} onClick={() => setSelectedRow(row)} className="text-left hover:underline">{row.lineOrRoute}</button></td><td className="p-3 text-slate-600">{row.stopByStop?.map(stop => stop.station).join(' → ')}</td><td className="p-3 text-slate-500">{row.platformOrFrequency}</td><td className="p-3 font-mono text-slate-700">{row.scheduledDeparture}</td><td className="p-3 font-mono font-bold text-slate-900">{row.adjustedDeparture}</td><td className="p-3"><span className="inline-block whitespace-normal px-2.5 py-1 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800">{row.status} · {row.statusNote}</span></td>
                   </tr>
