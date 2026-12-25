@@ -1,3 +1,4 @@
+import { uniqueIncidents } from '../src/utils/advisories.js';
 import { checkRateLimit } from '../src/services/cacheStore.js';
 import { getActiveDisruptionsSnapshot } from '../src/services/feedIngestor.js';
 import { normalizeClockInput } from '../src/utils/timeParser.js';
@@ -28,10 +29,11 @@ export default async function handler(req: any, res: any) {
   const start = Date.now();
   const snapshot = await getActiveDisruptionsSnapshot();
 
-  const matchedDisruptions = snapshot.disruptions.filter(
+  const relevant = snapshot.disruptions.filter(
     (d) => d.corridor.toLowerCase() === corridor.toLowerCase() || d.corridor === 'BEST'
   );
-  const filteredOutCount = snapshot.disruptions.length - matchedDisruptions.length;
+  const filteredOutCount = snapshot.disruptions.length - relevant.length;
+  const matchedDisruptions = uniqueIncidents(relevant);
 
   return res.status(200).json({
     origin,
@@ -39,6 +41,7 @@ export default async function handler(req: any, res: any) {
     corridor,
     departureTime: normalizedDepartureTime,
     matchedDisruptions,
+    matchedCount: matchedDisruptions.length,
     filteredOutCount,
     bestDepartureWindow: matchedDisruptions.some((d) => d.severity === 'HIGH')
       ? 'Shift +20 mins or take BEST Feeder 398 Ltd / 496 Ltd'

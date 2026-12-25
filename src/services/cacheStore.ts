@@ -1,5 +1,6 @@
 export interface NormalizedDisruption {
   id: string;
+  incidentId?: string;
   hash: string;
   corridor: 'Central' | 'Western' | 'Harbour' | 'Trans-Harbour' | 'BEST';
   originBounds: string;
