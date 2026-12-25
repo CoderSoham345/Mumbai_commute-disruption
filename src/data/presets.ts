@@ -1,3 +1,4 @@
+import { normalizeClockInput } from '../utils/timeParser';
 import type { CommuteModeFilter } from '../types/commute';
 
 export interface CommutePreset {
@@ -46,24 +47,51 @@ export const DEFAULT_PRESETS: CommutePreset[] = [
   },
 ];
 
+function isPreset(value: unknown): value is CommutePreset {
+  if (!value || typeof value !== 'object') return false;
+  const p = value as Partial<CommutePreset>;
+  return [p.id, p.label, p.origin, p.destination].every(s => typeof s === 'string' && s.trim().length > 0)
+    && typeof p.travelTime === 'string' && normalizeClockInput(p.travelTime) !== null
+    && typeof p.bufferMinutes === 'number' && Number.isInteger(p.bufferMinutes)
+    && p.bufferMinutes >= 0 && p.bufferMinutes <= 240
+    && (p.modeFilter === 'All' || p.modeFilter === 'Train' || p.modeFilter === 'BEST');
+}
+
 function readCustomPresets(): CommutePreset[] {
-  if (typeof window === 'undefined' || !window.localStorage) return [];
+  if (typeof window === 'undefined') return [];
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (item): item is CommutePreset =>
-        Boolean(item && typeof item.id === 'string' && typeof item.label === 'string' && typeof item.origin === 'string' && typeof item.destination === 'string')
-    ).map(item => ({ ...item, isCustom: true }));
+    const storage = window.localStorage;
+    const raw = storage.getItem(STORAGE_KEY);
+    if (raw === null) return [];
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      storage.removeItem(STORAGE_KEY);
+      return [];
+    }
+    if (!Array.isArray(parsed)) {
+      storage.removeItem(STORAGE_KEY);
+      return [];
+    }
+    const valid = parsed.filter(isPreset).map(item => ({
+      ...item, travelTime: normalizeClockInput(item.travelTime)!, isCustom: true,
+    }));
+    // Salvage usable entries in partially corrupted lists.
+    if (valid.length !== parsed.length) {
+      if (valid.length) writeCustomPresets(valid);
+      else storage.removeItem(STORAGE_KEY);
+    }
+    return valid;
   } catch {
+    // Access to storage itself may be blocked by browser policy.
     return [];
   }
 }
 
 function writeCustomPresets(presets: CommutePreset[]): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
+  if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(presets));
   } catch {
