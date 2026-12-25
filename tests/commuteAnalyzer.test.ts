@@ -12,6 +12,18 @@ test('accepts valid 12-hour and 24-hour clock values', () => {
   assert.equal(parseClock('08:61 AM'), null);
 });
 
+test('normalizes mixed clock formats to minutes from midnight', () => {
+  for (const [raw, expected] of [
+    ['12:00 AM', 0],
+    ['12:00 PM', 720],
+    ['09:30 PM', 1290],
+    ['21:30', 1290],
+    ['9:30 pm', 1290],
+  ] as const) {
+    assert.equal(parseClock(raw), expected, raw);
+  }
+});
+
 test('filters advisories outside the departure window', () => {
   const result = analyzeCommuteLocal({ ...base, departure_time: '08:45 AM', advisories_text: '[Central Line] Signal delay from 11:00 AM to 12:00 PM.' });
   assert.equal(result.matchedAlerts.length, 0);

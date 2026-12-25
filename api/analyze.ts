@@ -1,7 +1,6 @@
 import { checkRateLimit } from '../src/services/cacheStore.js';
 import { getActiveDisruptionsSnapshot } from '../src/services/feedIngestor.js';
-
-const STRICT_CLOCK_REGEX = /^(0[1-9]|1[0-2]):[0-5][0-9]\s(AM|PM)$/;
+import { normalizeClockInput } from '../src/utils/timeParser.js';
 
 export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') {
@@ -21,8 +20,9 @@ export default async function handler(req: any, res: any) {
   )) {
     return res.status(400).json({ error: 'Expected non-empty strings for: origin, destination, corridor, departureTime' });
   }
-  if (!STRICT_CLOCK_REGEX.test(departureTime.trim())) {
-    return res.status(400).json({ error: 'Invalid departureTime format. Expected strict HH:MM AM/PM (e.g., 12:30 PM).' });
+  const normalizedDepartureTime = normalizeClockInput(departureTime);
+  if (normalizedDepartureTime === null) {
+    return res.status(400).json({ error: 'Invalid departureTime format. Use a 12-hour or 24-hour clock, for example 08:45 AM or 21:30.' });
   }
 
   const start = Date.now();
@@ -37,12 +37,12 @@ export default async function handler(req: any, res: any) {
     origin,
     destination,
     corridor,
-    departureTime,
+    departureTime: normalizedDepartureTime,
     matchedDisruptions,
     filteredOutCount,
     bestDepartureWindow: matchedDisruptions.some((d) => d.severity === 'HIGH')
       ? 'Shift +20 mins or take BEST Feeder 398 Ltd / 496 Ltd'
-      : `${departureTime} (On Schedule)`,
+      : `${normalizedDepartureTime} (On Schedule)`,
     meta: {
       feedSourceStatus: snapshot.feedSourceStatus,
       lastSyncedAt: snapshot.lastSyncedAt,

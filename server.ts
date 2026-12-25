@@ -11,7 +11,7 @@ export function createApp() {
     const b = req.body ?? {};
     if (typeof b.origin !== 'string' || !b.origin.trim() || typeof b.destination !== 'string' || !b.destination.trim()) return res.status(400).json({ error: 'origin and destination are required strings' });
     const normalizedDepartureTime = typeof b.departure_time === 'string' ? normalizeClockInput(b.departure_time) : null;
-    if (normalizedDepartureTime === null || parseClock(normalizedDepartureTime) === null) return res.status(400).json({ error: 'departure_time must use HH:MM AM/PM format, for example 08:45 AM' });
+    if (normalizedDepartureTime === null || parseClock(normalizedDepartureTime) === null) return res.status(400).json({ error: 'departure_time must use a valid 12-hour or 24-hour clock, for example 08:45 AM or 21:30' });
     if (b.buffer_minutes !== undefined && (!Number.isInteger(b.buffer_minutes) || b.buffer_minutes < 0 || b.buffer_minutes > 240)) return res.status(400).json({ error: 'buffer_minutes must be an integer from 0 to 240' });
     if (b.mode !== undefined && !['All', 'Train', 'BEST'].includes(b.mode)) return res.status(400).json({ error: 'mode must be All, Train, or BEST' });
     if (b.advisories_text !== undefined && typeof b.advisories_text !== 'string') return res.status(400).json({ error: 'advisories_text must be a string' });

@@ -47,6 +47,31 @@ test('POST /api/analyze normalizes unpadded 12-hour and 24-hour clock values', a
   assert.equal((await twentyFourRes.json()).departureTime, '09:30 PM');
 });
 
+test('POST /api/analyze accepts the required mixed clock formats', async t => {
+  const server = createApp().listen(0);
+  await new Promise<void>(resolve => server.once('listening', resolve));
+  t.after(() => server.close());
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Expected TCP server address');
+  const root = `http://127.0.0.1:${address.port}`;
+
+  for (const [input, expected] of [
+    ['12:00 AM', '12:00 AM'],
+    ['12:00 PM', '12:00 PM'],
+    ['09:30 PM', '09:30 PM'],
+    ['21:30', '09:30 PM'],
+    ['9:30 pm', '09:30 PM'],
+  ] as const) {
+    const response = await fetch(`${root}/api/analyze`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ origin: 'Bhandup', destination: 'CSMT', departure_time: input }),
+    });
+    assert.equal(response.status, 200, input);
+    assert.equal((await response.json()).departureTime, expected, input);
+  }
+});
+
 test('POST /api/analyze rejects genuinely invalid clock values', async t => {
   const server = createApp().listen(0);
   await new Promise<void>(resolve => server.once('listening', resolve));
