@@ -5,7 +5,7 @@
 
 import React from 'react';
 import { Train, Bus, AlertTriangle, Clock } from 'lucide-react';
-import { SCHEMATIC_NODES, CORRIDOR_LINES } from '../data/mumbaiTransitData';
+import { getNodeCoord, SCHEMATIC_NODES, CORRIDOR_LINES } from '../data/mumbaiTransitData';
 import { ScheduleRow, MapSegmentAlert } from '../types/commute';
 
 interface TransitMapCardProps {
@@ -29,11 +29,6 @@ export const TransitMapCard: React.FC<TransitMapCardProps> = ({
   mapAlerts,
   onSelectSchedule,
 }) => {
-  const getNodeCoord = (name: string) => {
-    const found = SCHEMATIC_NODES.find(n => n.name.toLowerCase() === name.toLowerCase() || n.id.toLowerCase() === name.toLowerCase());
-    return found ? { x: found.x, y: found.y } : { x: 500, y: 400 };
-  };
-
   const origCoord = getNodeCoord(origin);
   const destCoord = getNodeCoord(destination);
 
