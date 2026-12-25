@@ -4,7 +4,7 @@
  */
 
 import React, { useState } from 'react';
-import { SCHEMATIC_NODES, CORRIDOR_LINES, CORRIDOR_STATIONS, BEST_BUS_ROUTES } from '../data/mumbaiTransitData';
+import { getNodeCoord, SCHEMATIC_NODES, CORRIDOR_LINES, CORRIDOR_STATIONS, BEST_BUS_ROUTES } from '../data/mumbaiTransitData';
 import { MapSegmentAlert, TimeShiftOption } from '../types/commute';
 import { RouteStatusBadge, ServiceTypeBadge } from './BestRouteBadges';
 import { COPY_ERROR_MESSAGE, copyTextToClipboard } from '../utils/clipboard';
@@ -46,11 +46,6 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
   const [visibleRailCorridors, setVisibleRailCorridors] = useState(() =>
     CORRIDOR_LINES.filter(line => line.name !== 'BEST').map(line => line.name)
   );
-
-  const getNodeCoord = (name: string) => {
-    const found = SCHEMATIC_NODES.find(n => n.name.toLowerCase() === name.toLowerCase() || n.id.toLowerCase() === name.toLowerCase());
-    return found ? { x: found.x, y: found.y } : { x: 500, y: 400 };
-  };
 
   const toPoints = (stops: string[]) => stops.map(name => { const c = getNodeCoord(name); return `${c.x},${c.y}`; }).join(' ');
   const isDisruptedSegment = (corridor: string, nodes: string[], from: string, to: string) =>

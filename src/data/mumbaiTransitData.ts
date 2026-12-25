@@ -78,6 +78,19 @@ export const SCHEMATIC_NODES: StationNode[] = [
   { id: 'Andheri Station (E) Agarkar Chowk', name: 'Andheri Station (E) Agarkar Chowk', corridors: ['BEST'], x: 400, y: 225 },
 ];
 
+const stationsByKey = new Map<string, StationNode>();
+for (const node of SCHEMATIC_NODES) {
+  for (const key of [node.name.toLowerCase(), node.id.toLowerCase()]) {
+    // Keep the first match when a name and an ID share a key.
+    if (!stationsByKey.has(key)) stationsByKey.set(key, node);
+  }
+}
+
+export function getNodeCoord(name: string) {
+  const node = stationsByKey.get(name.toLowerCase());
+  return node ? { x: node.x, y: node.y } : { x: 500, y: 400 };
+}
+
 export const CORRIDOR_LINES: TransitLine[] = [
   {
     name: 'Central',
