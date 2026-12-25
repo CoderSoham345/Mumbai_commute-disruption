@@ -285,13 +285,16 @@ export function analyzeCommuteLocal(request: AnalyzeInput): AnalysisResult {
 
 }
 
-export async function analyzeCommuteClient(input: { origin: string; destination: string; travelTime: string; bufferMinutes: number; modeFilter: CommuteModeFilter; advisoriesText: string; tone: 'casual' | 'formal'; useBackend: boolean; backendBaseUrl: string }): Promise<AnalysisResult> {
+export async function analyzeCommuteClient(input: { origin: string; destination: string; travelTime: string; bufferMinutes: number; modeFilter: CommuteModeFilter; advisoriesText: string; tone: 'casual' | 'formal'; useBackend: boolean; backendBaseUrl: string; signal?: AbortSignal }): Promise<AnalysisResult> {
   const payload = { origin: input.origin, destination: input.destination, departure_time: input.travelTime, buffer_minutes: input.bufferMinutes, mode: input.modeFilter, advisories_text: input.advisoriesText, tone: input.tone };
   if (input.useBackend) try {
-    const response = await fetch(`${input.backendBaseUrl.replace(/\/+$/, '')}/api/analyze`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+    const response = await fetch(`${input.backendBaseUrl.replace(/\/+$/, '')}/api/analyze`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: input.signal });
     if (!response.ok) throw new Error(`API returned ${response.status}`);
     return normalizeApiResult(await response.json());
-  } catch (error) { console.warn('Backend unavailable; using local analyzer.', error); }
+  } catch (error) {
+    if (input.signal?.aborted) throw error;
+    console.warn('Backend unavailable; using local analyzer.', error);
+  }
   return { ...analyzeCommuteLocal({ ...payload }), engineMode: input.useBackend ? 'fallback' : 'Client Preview' };
 }
 function normalizeApiResult(data: any): AnalysisResult {
