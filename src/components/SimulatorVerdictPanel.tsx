@@ -20,6 +20,7 @@ import { AnalysisResult, TimeShiftOption } from '../types/commute';
 import { RouteStatusBadge, ServiceTypeBadge } from './BestRouteBadges';
 import { createDepartureReminderIcs, formatWhatsAppSummary } from '../services/commuteAnalyzer';
 import { getDepartureReminderTime, requestDepartureReminderPermission, showDepartureReminder } from '../utils/departureReminder';
+import { COPY_ERROR_MESSAGE, copyTextToClipboard } from '../utils/clipboard';
 
 import { buildRouteShareUrl } from '../hooks/useRouteQuerySync';
 
@@ -33,6 +34,7 @@ interface ShareCalendarExportProps {
 
 export const ShareCalendarExport: React.FC<ShareCalendarExportProps> = ({ analysisResult, origin, destination, selectedTimeShift, departureTime }) => {
   const [whatsAppCopied, setWhatsAppCopied] = useState(false);
+  const [shareCopyError, setShareCopyError] = useState('');
   const [reminderMessage, setReminderMessage] = useState('');
   const [reminderScheduled, setReminderScheduled] = useState(false);
   const [reminderPending, setReminderPending] = useState(false);
@@ -94,19 +96,21 @@ export const ShareCalendarExport: React.FC<ShareCalendarExportProps> = ({ analys
   };
 
   const copyWhatsAppSummary = async () => {
-    try {
-      const shareUrl = buildRouteShareUrl(
-        origin,
-        destination,
-        selectedTimeShift?.departureTime ?? departureTime
-      );
-      await navigator.clipboard.writeText(
-        `${formatWhatsAppSummary(shareInput)}\n\nOpen this commute: ${shareUrl}`
-      );
+    setShareCopyError('');
+    const shareUrl = buildRouteShareUrl(
+      origin,
+      destination,
+      selectedTimeShift?.departureTime ?? departureTime
+    );
+    const result = await copyTextToClipboard(
+      `${formatWhatsAppSummary(shareInput)}\n\nOpen this commute: ${shareUrl}`
+    );
+    if (result.ok) {
       setWhatsAppCopied(true);
       window.setTimeout(() => setWhatsAppCopied(false), 2500);
-    } catch (error) {
-      console.error('Could not copy commute summary.', error);
+    } else {
+      setWhatsAppCopied(false);
+      setShareCopyError(COPY_ERROR_MESSAGE);
     }
   };
 
@@ -138,6 +142,7 @@ export const ShareCalendarExport: React.FC<ShareCalendarExportProps> = ({ analys
     </button>
     <p className="text-[11px] text-slate-500">Keep this simulator open until the reminder arrives. Leaving it or changing the recommended trip cancels the reminder.</p>
     <p role="status" className="text-[11px] font-medium text-slate-700">{reminderMessage}</p>
+    {shareCopyError && <p role="alert" className="text-[11px] font-medium text-rose-600">{shareCopyError}</p>}
   </div>;
 };
 
@@ -185,13 +190,20 @@ export const SimulatorVerdictPanel: React.FC<SimulatorVerdictPanelProps> = ({
   const [filteredOpen, setFilteredOpen] = useState(false);
   const [tone, setTone] = useState<'casual' | 'formal'>('casual');
   const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState('');
 
-  const handleCopyPing = () => {
+  const handleCopyPing = async () => {
+    setCopyError('');
     const timeShiftText = selectedTimeShift ? ` [Recommended departure: ${selectedTimeShift.departureTime} (${selectedTimeShift.label})]` : '';
     const msg = (tone === 'casual' ? analysisResult.statusPingMessage.casual : analysisResult.statusPingMessage.formal) + timeShiftText;
-    navigator.clipboard.writeText(msg);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2500);
+    const result = await copyTextToClipboard(msg);
+    if (result.ok) {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2500);
+    } else {
+      setCopied(false);
+      setCopyError(COPY_ERROR_MESSAGE);
+    }
   };
 
   return (
@@ -444,6 +456,7 @@ export const SimulatorVerdictPanel: React.FC<SimulatorVerdictPanelProps> = ({
           {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
           <span>{copied ? 'Copied to Clipboard!' : 'Copy Status Ping'}</span>
         </button>
+        {copyError && <p role="alert" className="mt-2 text-[11px] font-medium text-rose-300">{copyError}</p>}
       </div>
     </div>
   );

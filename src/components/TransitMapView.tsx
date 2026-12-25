@@ -7,6 +7,7 @@ import React, { useState } from 'react';
 import { SCHEMATIC_NODES, CORRIDOR_LINES, CORRIDOR_STATIONS, BEST_BUS_ROUTES } from '../data/mumbaiTransitData';
 import { MapSegmentAlert, TimeShiftOption } from '../types/commute';
 import { RouteStatusBadge, ServiceTypeBadge } from './BestRouteBadges';
+import { COPY_ERROR_MESSAGE, copyTextToClipboard } from '../utils/clipboard';
 
 interface TransitMapViewProps {
   origin: string;
@@ -28,6 +29,20 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
   const [showRailCorridors, setShowRailCorridors] = useState(true);
   const [showBestFeeders, setShowBestFeeders] = useState(true);
   const [onlyDisruptedSegments, setOnlyDisruptedSegments] = useState(false);
+  const [pingCopied, setPingCopied] = useState(false);
+  const [pingCopyError, setPingCopyError] = useState('');
+
+  const handleCopyMapPing = async () => {
+    setPingCopyError('');
+    const result = await copyTextToClipboard('Route Bhandup → CSMT is heavily delayed via Central Slow.');
+    if (result.ok) {
+      setPingCopied(true);
+      window.setTimeout(() => setPingCopied(false), 2500);
+    } else {
+      setPingCopied(false);
+      setPingCopyError(COPY_ERROR_MESSAGE);
+    }
+  };
   const [visibleRailCorridors, setVisibleRailCorridors] = useState(() =>
     CORRIDOR_LINES.filter(line => line.name !== 'BEST').map(line => line.name)
   );
@@ -326,11 +341,12 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
               Route Bhandup → CSMT is heavily delayed via Central Slow. Switching to Fast/BEST. +20m added.
             </p>
             <button
-              onClick={() => navigator.clipboard.writeText('Route Bhandup → CSMT is heavily delayed via Central Slow.')}
+              onClick={handleCopyMapPing}
               className="w-full py-1.5 px-3 rounded-xl bg-slate-900 text-white font-bold text-xs text-center"
             >
-              Copy Status Ping
+              {pingCopied ? 'Copied to Clipboard!' : 'Copy Status Ping'}
             </button>
+            {pingCopyError && <p role="alert" className="text-[11px] font-medium text-rose-600">{pingCopyError}</p>}
           </div>
 
         </div>

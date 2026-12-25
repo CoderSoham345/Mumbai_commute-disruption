@@ -6,6 +6,7 @@
 import React, { useState } from 'react';
 import { Share2, Copy, Check, MessageSquare } from 'lucide-react';
 import { AnalysisResult, TimeShiftOption } from '../types/commute';
+import { COPY_ERROR_MESSAGE, copyTextToClipboard } from '../utils/clipboard';
 
 interface StatusPingViewProps {
   analysisResult: AnalysisResult;
@@ -24,6 +25,7 @@ export const StatusPingView: React.FC<StatusPingViewProps> = ({
 }) => {
   const [tone, setTone] = useState<'casual' | 'formal' | 'slack'>('casual');
   const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState('');
   const [customMsg, setCustomMsg] = useState('');
 
   const defaultMsg = tone === 'slack' 
@@ -34,10 +36,16 @@ export const StatusPingView: React.FC<StatusPingViewProps> = ({
 
   const activeMsg = customMsg || defaultMsg;
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(activeMsg);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2500);
+  const handleCopy = async () => {
+    setCopyError('');
+    const result = await copyTextToClipboard(activeMsg);
+    if (result.ok) {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2500);
+    } else {
+      setCopied(false);
+      setCopyError(COPY_ERROR_MESSAGE);
+    }
   };
 
   return (
@@ -108,6 +116,7 @@ export const StatusPingView: React.FC<StatusPingViewProps> = ({
             </>
           )}
         </button>
+        {copyError && <p role="alert" className="text-xs font-medium text-rose-600 text-center">{copyError}</p>}
 
       </div>
     </div>
