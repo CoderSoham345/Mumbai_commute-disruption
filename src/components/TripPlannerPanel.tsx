@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { CORRIDOR_STATIONS } from '../services/commuteAnalyzer';
 import { CommuteModeFilter, ScheduleRow } from '../types/commute';
+import { computeJourneyDirection } from '../utils/direction';
 
 interface TripPlannerPanelProps {
   origin: string;
@@ -83,6 +84,7 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
   };
 
   const currentSliderMin = timeToSliderVal(travelTime);
+  const journeyDirection = computeJourneyDirection(origin, destination);
   const stationOptions = [...new Set(Object.values(CORRIDOR_STATIONS).flat())];
   const detectNearestStation = () => {
     if (!navigator.geolocation) { window.alert('Location detection is not available in this browser.'); return; }
@@ -207,6 +209,23 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
                   {stationOptions.map(st => <option key={st} value={st}>{st}</option>)}
                 </select>
               </div>
+            </div>
+
+            {/* Derived Journey Direction Indicator */}
+            <div
+              data-testid="journey-direction-badge"
+              className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-indigo-50/70 border border-indigo-200/80 text-xs"
+            >
+              <span className="inline-flex items-center gap-1.5 font-semibold text-indigo-900">
+                <Compass className="w-3.5 h-3.5 text-indigo-600" aria-hidden="true" />
+                <span>Direction:</span>
+                <strong className="font-extrabold">{journeyDirection.label}</strong>
+              </span>
+              {journeyDirection.corridor && (
+                <span className="text-[11px] font-bold text-indigo-700 bg-white px-2 py-0.5 rounded-lg border border-indigo-200">
+                  {journeyDirection.corridor}
+                </span>
+              )}
             </div>
 
             {/* Mode & Time Controls */}

@@ -7,6 +7,7 @@ import React from 'react';
 import { Train, Settings2 } from 'lucide-react';
 import { AnalysisResult } from '../types/commute';
 import { nextWorkspaceTab } from '../utils/workspaceAccessibility';
+import { computeJourneyDirection } from '../utils/direction';
 
 interface NavbarProps {
   activeView: number;
@@ -36,6 +37,8 @@ export const Navbar: React.FC<NavbarProps> = ({
     document.getElementById(`workspace-tab-${nextId}`)?.focus();
   };
 
+  const journeyDirection = computeJourneyDirection(origin, destination);
+
   const views = [
     { id: 1, label: 'Route Workbench' },
     { id: 2, label: 'Interactive Map' },
@@ -64,7 +67,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         {/* Right-side status pills */}
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center space-x-2 px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold">
-            <span>{origin} → {destination} | {travelTime}</span>
+            <span>{origin} → {destination} · {journeyDirection.label} | {travelTime}</span>
           </div>
 
           {analysisResult && (
