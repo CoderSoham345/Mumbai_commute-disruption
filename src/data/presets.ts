@@ -62,14 +62,18 @@ function readCustomPresets(): CommutePreset[] {
   }
 }
 
-function writeCustomPresets(presets: CommutePreset[]): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
+function writeCustomPresets(presets: CommutePreset[]): boolean {
+  if (typeof window === 'undefined' || !window.localStorage) return false;
+
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(presets));
+    return true;
   } catch {
-    // Ignore storage quota or private-mode errors
+    // Storage may fail because of quota or private-mode restrictions.
+    return false;
   }
 }
+
 
 export function loadAllPresets(): CommutePreset[] {
   return [...DEFAULT_PRESETS, ...readCustomPresets()];
@@ -88,10 +92,23 @@ export function saveCustomPreset(preset: Omit<CommutePreset, 'id' | 'isCustom'>)
   writeCustomPresets([...existing, next]);
   return loadAllPresets();
 }
-
-export function deleteCustomPreset(id: string): CommutePreset[] {
+export function deleteCustomPreset(
+  id: string
+): { presets: CommutePreset[]; success: boolean } {
   const existing = readCustomPresets();
-  const filtered = existing.filter(preset => preset.id !== id);
-  writeCustomPresets(filtered);
-  return loadAllPresets();
+  const filtered = existing.filter((preset) => preset.id !== id);
+
+  if (filtered.length === existing.length) {
+    return {
+      presets: loadAllPresets(),
+      success: false,
+    };
+  }
+
+  const success = writeCustomPresets(filtered);
+
+  return {
+    presets: loadAllPresets(),
+    success,
+  };
 }

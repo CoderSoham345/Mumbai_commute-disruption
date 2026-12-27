@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { 
   ShieldAlert, 
   AlertTriangle, 
@@ -68,6 +68,7 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
   setRainMode,
 }) => {
   const [presets, setPresets] = useState<CommutePreset[]>(() => loadAllPresets());
+  const [toastMessage, setToastMessage] = useState<string | null>(null);  
   const [isSavingPreset, setIsSavingPreset] = useState(false);
   const [newPresetName, setNewPresetName] = useState('');
 
@@ -96,8 +97,24 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
   };
 
   const handleDeletePreset = (id: string) => {
-    setPresets(deleteCustomPreset(id));
-  };
+  const result = deleteCustomPreset(id);
+
+  setPresets(result.presets);
+  setToastMessage(
+    result.success
+      ? 'Saved route deleted successfully.'
+      : 'Unable to delete saved route. Please try again.'
+  );
+};
+useEffect(() => {
+  if (!toastMessage) return;
+
+  const timeoutId = window.setTimeout(() => {
+    setToastMessage(null);
+  }, 3000);
+
+  return () => window.clearTimeout(timeoutId);
+}, [toastMessage]);
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 pb-12">
@@ -332,7 +349,25 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
         )}
 
       </section>
+      {toastMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          className="fixed bottom-6 right-6 z-50 flex items-center gap-4 rounded-lg border border-white/10 bg-slate-900 px-4 py-3 text-sm text-white shadow-xl"
+        >
+          <span>{toastMessage}</span>
 
+          <button
+            type="button"
+            onClick={() => setToastMessage(null)}
+            aria-label="Dismiss notification"
+            className="rounded px-2 py-1 text-slate-300 hover:bg-white/10 hover:text-white"
+          >
+            ×
+          </button>
+        </div>
+      )}
     </div>
   );
 };
