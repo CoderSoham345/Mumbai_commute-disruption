@@ -57,6 +57,10 @@ export default function App() {
   const health = useHealthCheck({ baseUrl: backendBaseUrl, enabled: useBackend });
 
   const [analysisResult, setAnalysisResult] = useState<AnalysisResult | null>(null);
+  // Keep tooltip schedule/advisory information tied to the request that produced it.
+  const analysisScope = JSON.stringify([origin, destination, travelTime, bufferMinutes, modeFilter, rawAdvisoriesText, weatherMode, useBackend, backendBaseUrl]);
+  const analysisScopeRef = useRef<string | null>(null);
+  const currentMapAnalysis = analysisScopeRef.current === analysisScope ? analysisResult : null;
   const [isLoading, setIsLoading] = useState(false);
   const activeRequestRef = useRef<AbortController | null>(null);
   const [selectedTimeShift, setSelectedTimeShift] = useState<TimeShiftOption | null>(null);
@@ -114,6 +118,7 @@ export default function App() {
         weatherMode,
       });
       if (controller.signal.aborted || request !== latestRequest.current) return;
+      analysisScopeRef.current = analysisScope;
       setAnalysisResult(res);
       if (shouldScrollResultsRef.current) {
         shouldScrollResultsRef.current = false;
@@ -298,8 +303,10 @@ export default function App() {
               setOrigin={setOrigin}
               destination={destination}
               setDestination={setDestination}
-              mapAlerts={analysisResult?.mapAlerts || []}
-              timeShifts={analysisResult?.timeShifts || []}
+              mapAlerts={currentMapAnalysis?.mapAlerts || []}
+              timeShifts={currentMapAnalysis?.timeShifts || []}
+              schedules={currentMapAnalysis?.schedules}
+              referenceTime={travelTime}
               weatherMode={weatherMode}
             />
           )}
