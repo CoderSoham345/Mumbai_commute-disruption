@@ -13,6 +13,7 @@ import {
 import { AnalysisResult, CommuteModeFilter, ScheduleRow, TimeShiftOption, WeatherMode } from './types/commute';
 import { Navbar } from './components/Navbar';
 import { HealthBanner } from './components/HealthBanner';
+import { ApiFailureBanner } from './components/ApiFailureBanner';
 import { useHealthCheck } from './hooks/useHealthCheck';
 import { workspaceShortcut } from './utils/workspaceAccessibility';
 import { areSameStation } from './utils/stationSelect';
@@ -195,6 +196,9 @@ export default function App() {
           destination={destination}
           travelTime={travelTime}
           weatherMode={weatherMode}
+          bufferMinutes={bufferMinutes}
+          modeFilter={modeFilter}
+          advisoriesText={rawAdvisoriesText}
           onOpenSettings={() => setShowApiSettings(true)}
         />
 
@@ -206,6 +210,12 @@ export default function App() {
           onRetry={() => {
             void health.retry();
           }}
+        />
+
+        <ApiFailureBanner
+          failure={analysisResult?.backendFailure ?? null}
+          isRetrying={isLoading}
+          onRetry={handleAnalyze}
         />
 
         {/* API Settings Modal */}
