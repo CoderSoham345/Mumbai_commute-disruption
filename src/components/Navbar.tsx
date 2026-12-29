@@ -4,10 +4,11 @@
  */
 
 import React, { useState } from 'react';
-import { Train, Settings2, User, Share2, Check } from 'lucide-react';
+import { Train, Settings2, User, Share2, Check, Bug } from 'lucide-react';
 import { AnalysisResult } from '../types/commute';
 import { nextWorkspaceTab } from '../utils/workspaceAccessibility';
 import { copyTextToClipboard } from '../utils/clipboard';
+import { formatDebugSnapshot } from '../utils/debugSnapshot';
 
 interface NavbarProps {
   activeView: number;
@@ -17,6 +18,9 @@ interface NavbarProps {
   destination: string;
   travelTime: string;
   weatherMode: string;
+  bufferMinutes: number;
+  modeFilter: string;
+  advisoriesText: string;
   onOpenSettings: () => void;
 }
 
@@ -28,9 +32,13 @@ export const Navbar: React.FC<NavbarProps> = ({
   destination,
   travelTime,
   weatherMode,
+  bufferMinutes,
+  modeFilter,
+  advisoriesText,
   onOpenSettings,
 }) => {
   const [shareCopied, setShareCopied] = useState(false);
+  const [debugCopied, setDebugCopied] = useState(false);
 
   const handleTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, current: number) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
@@ -61,6 +69,24 @@ export const Navbar: React.FC<NavbarProps> = ({
     if (res.ok) {
       setShareCopied(true);
       window.setTimeout(() => setShareCopied(false), 2500);
+    }
+  };
+
+  const handleCopyDebugSnapshot = async () => {
+    const snapshot = formatDebugSnapshot({
+      origin,
+      destination,
+      travelTime,
+      bufferMinutes,
+      modeFilter,
+      weatherMode,
+      advisoriesText,
+      result: analysisResult,
+    });
+    const res = await copyTextToClipboard(snapshot);
+    if (res.ok) {
+      setDebugCopied(true);
+      window.setTimeout(() => setDebugCopied(false), 2500);
     }
   };
 
@@ -104,6 +130,15 @@ export const Navbar: React.FC<NavbarProps> = ({
           >
             {shareCopied ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Share2 className="w-3.5 h-3.5" />}
             <span>{shareCopied ? 'Link Copied!' : 'Export / Share'}</span>
+          </button>
+
+          <button
+            onClick={handleCopyDebugSnapshot}
+            className="px-3.5 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs transition-colors flex items-center space-x-1.5"
+            title="Copy a JSON snapshot of the current planner state for a bug report (no keys, no personal data)"
+          >
+            {debugCopied ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Bug className="w-3.5 h-3.5" />}
+            <span>{debugCopied ? 'Copied!' : 'Copy Debug State'}</span>
           </button>
 
           <button
