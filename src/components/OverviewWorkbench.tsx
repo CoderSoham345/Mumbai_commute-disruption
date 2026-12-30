@@ -163,7 +163,8 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
   useEffect(() => {
     if (!resultsFocusTrigger || resultsFocusTrigger === lastHandledTriggerRef.current || !analysisResult) return;
     lastHandledTriggerRef.current = resultsFocusTrigger;
-    resultsCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    resultsCardRef.current?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
     resultsHeadingRef.current?.focus({ preventScroll: true });
   }, [resultsFocusTrigger, analysisResult]);
 
@@ -212,9 +213,9 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
   const activePackLabel = ADVISORY_PACKS.find((p) => p.id === activePack)?.title ?? 'Custom Feed';
 
   return (
-    <div className="pb-20">
+    <div className="pb-20 print:pb-0">
       {/* PINNED STICKY HERO: Smart Routing + WorldMap stay stationary while scrolling */}
-      <div className="sticky top-16 z-0 pt-6 sm:pt-10 pointer-events-none select-none">
+      <div className="sticky top-16 z-0 pt-6 sm:pt-10 pointer-events-none select-none print:hidden">
         <div className="max-w-7xl mx-auto text-center px-4 pb-6">
           <p className="font-bold text-3xl sm:text-4xl md:text-5xl text-black tracking-tight">
             Smart{' '}
@@ -251,8 +252,8 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
       </div>
 
       {/* SCROLLING FOREGROUND: Rises smoothly over the pinned hero with a vertical white gradient curtain */}
-      <div className="relative z-10 -mt-[20%] pt-4 bg-[linear-gradient(to_bottom,rgba(255,255,255,0)_0px,rgba(255,255,255,0.92)_90px,#ffffff_170px)]">
-        <div className="max-w-4xl mx-auto px-2 sm:px-4">
+      <div className="relative z-10 -mt-[20%] pt-4 bg-[linear-gradient(to_bottom,rgba(255,255,255,0)_0px,rgba(255,255,255,0.92)_90px,#ffffff_170px)] print:mt-0 print:pt-0 print:bg-none">
+        <div className="max-w-4xl mx-auto px-2 sm:px-4 print:max-w-none print:px-0">
           <TripPlannerPanel
             origin={origin}
             setOrigin={setOrigin}
@@ -275,7 +276,7 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
         </div>
 
         {/* LOWER CORPORATE SECTIONS (Aligned cleanly to max-w-4xl, zero cards, motion components) */}
-        <div className="max-w-4xl mx-auto px-2 sm:px-4 mt-14 space-y-12">
+        <div className="max-w-4xl mx-auto px-2 sm:px-4 mt-14 space-y-12 print:hidden">
         {/* SECTION 1: Cohesive Corporate Fade-Up Cards for Impact Summary & Weather Mode */}
         <motion.section
           initial={{ opacity: 0, y: 12 }}
@@ -341,6 +342,30 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
                   <ArrowRight className="w-3.5 h-3.5" />
                 </motion.button>
               </div>
+
+              {analysisResult.apiError && (
+                <div
+                  role="alert"
+                  aria-live="polite"
+                  className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-xl border border-amber-200/80 bg-amber-50/90 px-3.5 py-2.5 text-xs text-amber-900"
+                >
+                  <div className="flex items-start gap-2 min-w-0">
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" aria-hidden="true" />
+                    <p className="leading-snug">{analysisResult.apiError.message}</p>
+                  </div>
+                  {analysisResult.apiError.retryable && (
+                    <button
+                      type="button"
+                      onClick={onAnalyze}
+                      disabled={isLoading}
+                      className="inline-flex items-center justify-center gap-1 shrink-0 px-2.5 py-1 rounded-lg border border-amber-300 bg-white hover:bg-amber-100/70 text-[11px] font-semibold text-amber-900 disabled:opacity-60 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                    >
+                      <RefreshCw className={`w-3 h-3 ${isLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
+                      <span>{isLoading ? 'Retrying...' : 'Retry'}</span>
+                    </button>
+                  )}
+                </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-0 sm:divide-x sm:divide-slate-200/80">
                 <div className="sm:pr-5">

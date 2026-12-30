@@ -7,6 +7,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, X } from 'lucide-react';
 import {
   filterStationOptions,
+  getMatchedStationAlias,
   nextStationHighlightIndex,
   scrollActiveOptionIntoView,
 } from '../utils/stationSelect';
@@ -254,6 +255,9 @@ export const StationSelect: React.FC<StationSelectProps> = ({
             visibleOptions.map((station, index) => {
               const isHighlighted = index === highlightedIndex;
               const isSelected = station === value;
+              const matchedAlias = isFiltering
+                ? getMatchedStationAlias(station, query)
+                : null;
               return (
                 <li
                   key={station}
@@ -282,6 +286,11 @@ export const StationSelect: React.FC<StationSelectProps> = ({
                   }`}
                 >
                   <span className="truncate">{station}</span>
+                  {matchedAlias && (
+                    <span className={`ml-2 shrink-0 text-[10px] ${variant === 'borderless' ? 'text-slate-400' : 'text-zinc-500'}`}>
+                      Matched: {matchedAlias.toUpperCase()}
+                    </span>
+                  )}
                   {isSelected && <Check className={`w-3.5 h-3.5 shrink-0 ml-2 ${variant === 'borderless' ? 'text-[#3563E9]' : 'text-white'}`} />}
                 </li>
               );
