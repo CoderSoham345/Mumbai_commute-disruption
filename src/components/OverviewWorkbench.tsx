@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { 
   ShieldAlert, 
   AlertTriangle, 
@@ -20,6 +20,8 @@ import { loadAllPresets, saveCustomPreset, deleteCustomPreset, type CommutePrese
 import { AnalysisResult, CommuteModeFilter, ScheduleRow, WeatherMode } from '../types/commute';
 import { getWaterloggingHubInfo } from '../services/waterloggingRisk';
 import { TripPlannerPanel } from './TripPlannerPanel';
+import { UndoToast } from './UndoToast';
+import { useWorkbenchReset, type PlannerState } from '../hooks/useWorkbenchReset';
 
 interface OverviewWorkbenchProps {
   origin: string;
@@ -80,6 +82,37 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
   const [presets, setPresets] = useState<CommutePreset[]>(() => loadAllPresets());
   const [isSavingPreset, setIsSavingPreset] = useState(false);
   const [newPresetName, setNewPresetName] = useState('');
+  const getPlannerState = useCallback(
+    (): PlannerState => ({
+      origin,
+      destination,
+      travelTime,
+      bufferMinutes,
+      modeFilter,
+      weatherMode,
+      rawAdvisoriesText,
+    }),
+    [origin, destination, travelTime, bufferMinutes, modeFilter, weatherMode, rawAdvisoriesText],
+  );
+
+  const applyPlannerState = useCallback(
+    (next: PlannerState) => {
+      setOrigin(next.origin);
+      setDestination(next.destination);
+      setTravelTime(next.travelTime);
+      setBufferMinutes(next.bufferMinutes);
+      setModeFilter(next.modeFilter);
+      setWeatherMode(next.weatherMode);
+      setRawAdvisoriesText(next.rawAdvisoriesText);
+    },
+    [setOrigin, setDestination, setTravelTime, setBufferMinutes, setModeFilter, setWeatherMode, setRawAdvisoriesText],
+  );
+
+  const { isUndoVisible, resetWorkbench, undoReset, dismissUndo } = useWorkbenchReset(
+    getPlannerState,
+    applyPlannerState,
+  );
+
   const resultsCardRef = useRef<HTMLDivElement | null>(null);
   const resultsHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const lastHandledTriggerRef = useRef(resultsFocusTrigger);
@@ -148,8 +181,19 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
             >
               BEST Feeder Commute
             </button>
+            <button
+              type="button"
+              data-testid="reset-workbench"
+              onClick={resetWorkbench}
+              className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-[#1f2937] hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors inline-flex items-center gap-1.5"
+            >
+              <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Reset Workbench</span>
+            </button>
           </div>
         </div>
+
+        <UndoToast visible={isUndoVisible} onUndo={undoReset} onDismiss={dismissUndo} />
 
         {/* Saved Trips Bar */}
         <div className="bg-[#111827]/80 backdrop-blur-xl rounded-2xl border border-slate-800 p-3.5 flex flex-wrap items-center justify-between gap-3 shadow-xl">
