@@ -26,10 +26,10 @@ const DiffSimulatorView = lazy(() => import('./components/DiffSimulatorView').th
 const StatusPingView = lazy(() => import('./components/StatusPingView').then((m) => ({ default: m.StatusPingView })));
 
 const tabSkeleton = (
-  <div role="status" className="rounded-3xl border border-white/10 bg-white/5 backdrop-blur-md p-8 space-y-4 motion-safe:animate-pulse">
+  <div role="status" className="rounded-xl border border-zinc-800 bg-[#121215] p-8 space-y-4 shadow-sm motion-safe:animate-pulse">
     <span className="sr-only">Loading view…</span>
-    <div className="h-6 w-1/3 rounded-xl bg-white/10" />
-    <div className="h-64 rounded-2xl bg-white/10" />
+    <div className="h-6 w-1/3 rounded-lg bg-[#1E1E24]" />
+    <div className="h-64 rounded-lg bg-[#1A1A1F]" />
   </div>
 );
 
@@ -185,7 +185,11 @@ export default function App() {
   };
 
   return (
-      <div className="min-h-screen bg-[#0b0f19] text-slate-100 antialiased font-sans pb-24 selection:bg-indigo-500 selection:text-white">
+      <div className={`min-h-screen antialiased font-sans pb-24 ${
+        activeView === 1
+          ? 'bg-white text-slate-900 selection:bg-[#3563E9] selection:text-white'
+          : 'bg-[#09090B] text-zinc-100 selection:bg-zinc-200 selection:text-zinc-950'
+      }`}>
         {/* Top Navigation Ribbon */}
         <Navbar
           activeView={activeView}
@@ -210,41 +214,44 @@ export default function App() {
 
         {/* API Settings Modal */}
         {showApiSettings && (
-          <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
-            <div className="bg-[#111827] text-slate-100 p-6 rounded-3xl max-w-md w-full border border-slate-800 shadow-2xl space-y-4">
-              <h3 className="text-base font-bold text-white">Configure Backend API</h3>
-              <p className="text-xs text-slate-400">Connect to your FastAPI or Node backend endpoint for real-time diff analysis (optional; 100% client-first mode is fully active).</p>
+          <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-[#121215] text-zinc-100 p-6 rounded-xl max-w-md w-full border border-zinc-800 shadow-2xl space-y-4">
+              <div className="border-b border-zinc-800 pb-3">
+                <h3 className="text-base font-bold text-white">Backend API Configuration</h3>
+                <p className="text-xs text-zinc-400 mt-1">Connect to a FastAPI or Node backend endpoint for live disruption ingestion (optional; local client analyzer remains active).</p>
+              </div>
               
-              <div className="space-y-2">
-                <label className="block text-xs font-semibold text-slate-300">Backend URL:</label>
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-zinc-300">Endpoint Base URL</label>
                 <input
                   type="text"
                   value={backendBaseUrl}
                   onChange={(e) => setBackendBaseUrl(e.target.value)}
-                  className="w-full bg-[#0b0f19] border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  placeholder="https://api.example.com"
+                  className="w-full bg-[#1A1A1F] border border-zinc-700 rounded-lg px-3 py-2 text-xs text-zinc-100 font-mono placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-zinc-400/30 focus:border-zinc-400"
                 />
               </div>
 
-              <div className="flex items-center space-x-2">
+              <label className="flex items-center space-x-2.5 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={useBackend}
                   onChange={(e) => setUseBackend(e.target.checked)}
-                  className="rounded bg-slate-800 border-slate-700 text-indigo-600 w-4 h-4"
+                  className="rounded border-zinc-600 bg-[#1A1A1F] text-zinc-100 w-4 h-4"
                 />
-                <span className="text-xs text-slate-300">Enable Optional Backend API Integration</span>
-              </div>
+                <span className="text-xs font-medium text-zinc-300">Enable Optional Backend API Integration</span>
+              </label>
 
-              <div className="pt-2 flex items-center justify-between">
+              <div className="pt-3 border-t border-zinc-800 flex items-center justify-between gap-2">
                 <button
                   onClick={handleTestConnection}
-                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-md"
+                  className="px-4 py-2 bg-zinc-100 hover:bg-white text-zinc-950 rounded-lg text-xs font-semibold transition-colors cursor-pointer"
                 >
                   Test Connection ({connectionStatus})
                 </button>
                 <button
                   onClick={() => setShowApiSettings(false)}
-                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-bold"
+                  className="px-4 py-2 bg-[#1E1E24] hover:bg-[#27272F] text-zinc-200 border border-zinc-700 rounded-lg text-xs font-semibold transition-colors cursor-pointer"
                 >
                   Close
                 </button>
@@ -256,7 +263,7 @@ export default function App() {
         <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">{announcement}</div>
 
         {/* Main View Container */}
-        <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8">
+        <main className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${activeView === 1 ? 'pt-2' : 'pt-8'}`}>
           <ErrorBoundary resetKey={activeView} onReset={handleResetPlanner}>
           <Suspense fallback={tabSkeleton}>
           <section id="workspace-panel-1" role="tabpanel" aria-labelledby="workspace-tab-1" tabIndex={0} hidden={activeView !== 1}>

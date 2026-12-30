@@ -22,30 +22,30 @@ const BANNER_CONTENT: Record<
 > = {
   'browser-offline': {
     message: "You're offline — using local fallback data.",
-    containerClass: 'bg-rose-950/60 border-rose-500/35 text-rose-100',
+    containerClass: 'bg-rose-950/70 border-rose-800/70 text-rose-100',
     iconClass: 'text-rose-400',
-    retryClass: 'bg-rose-500/20 hover:bg-rose-500/30 border-rose-400/40 text-rose-100 focus-visible:ring-rose-400',
+    retryClass: 'bg-[#1A1A1F] hover:bg-rose-900/60 border-rose-700/70 text-rose-100 focus-visible:ring-rose-400',
     Icon: WifiOff,
   },
   'service-unavailable': {
     message: 'Live service status unavailable — using local fallback data.',
-    containerClass: 'bg-amber-950/60 border-amber-500/35 text-amber-100',
+    containerClass: 'bg-amber-950/60 border-amber-800/70 text-amber-100',
     iconClass: 'text-amber-400',
-    retryClass: 'bg-amber-500/20 hover:bg-amber-500/30 border-amber-400/40 text-amber-100 focus-visible:ring-amber-400',
+    retryClass: 'bg-[#1A1A1F] hover:bg-amber-900/60 border-amber-700/70 text-amber-100 focus-visible:ring-amber-400',
     Icon: CloudOff,
   },
   'ingest-stale': {
     message: 'Transit advisory data may be outdated.',
-    containerClass: 'bg-amber-950/45 border-amber-500/30 text-amber-100',
+    containerClass: 'bg-amber-950/50 border-amber-800/60 text-amber-100',
     iconClass: 'text-amber-400',
-    retryClass: 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-400/35 text-amber-100 focus-visible:ring-amber-400',
+    retryClass: 'bg-[#1A1A1F] hover:bg-amber-900/50 border-amber-700/60 text-amber-100 focus-visible:ring-amber-400',
     Icon: AlertTriangle,
   },
   'ingest-error': {
     message: 'Transit advisory updates failed — data may be outdated.',
-    containerClass: 'bg-amber-950/55 border-amber-500/35 text-amber-100',
+    containerClass: 'bg-amber-950/60 border-amber-800/70 text-amber-100',
     iconClass: 'text-amber-400',
-    retryClass: 'bg-amber-500/20 hover:bg-amber-500/30 border-amber-400/40 text-amber-100 focus-visible:ring-amber-400',
+    retryClass: 'bg-[#1A1A1F] hover:bg-amber-900/60 border-amber-700/70 text-amber-100 focus-visible:ring-amber-400',
     Icon: AlertTriangle,
   },
 };
@@ -118,7 +118,7 @@ export const HealthBanner: React.FC<HealthBannerProps> = ({
                   type="button"
                   onClick={() => setDismissedKind(issueKind)}
                   aria-label="Dismiss status banner"
-                  className="p-1 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-300 cursor-pointer"
+                  className="p-1 rounded-lg text-zinc-300 hover:text-white hover:bg-white/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zinc-300 cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" aria-hidden={true} />
                 </button>

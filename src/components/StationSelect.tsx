@@ -19,6 +19,7 @@ export interface StationSelectProps {
   onChange: (station: string) => void;
   placeholder?: string;
   defaultOpen?: boolean;
+  variant?: 'default' | 'borderless';
 }
 
 export const StationSelect: React.FC<StationSelectProps> = ({
@@ -28,6 +29,7 @@ export const StationSelect: React.FC<StationSelectProps> = ({
   onChange,
   placeholder = 'Select or search station...',
   defaultOpen = false,
+  variant = 'default',
 }) => {
   const [isOpen, setIsOpen] = useState<boolean>(defaultOpen);
   const [isFiltering, setIsFiltering] = useState<boolean>(false);
@@ -183,9 +185,15 @@ export const StationSelect: React.FC<StationSelectProps> = ({
           }}
           onChange={handleInputChange}
           onKeyDown={handleKeyDown}
-          className={`w-full bg-slate-50 border border-slate-200 rounded-xl pl-3.5 ${
-            hasInputText ? 'pr-16' : 'pr-9'
-          } py-2.5 text-xs font-medium text-slate-800 focus:outline-none focus:border-blue-400`}
+          className={
+            variant === 'borderless'
+              ? `w-full bg-transparent border-0 pl-0 ${
+                  hasInputText ? 'pr-14' : 'pr-7'
+                } py-1.5 text-xs font-medium text-slate-500 placeholder:text-slate-400 focus:text-slate-900 focus:outline-none transition-colors`
+              : `w-full bg-[#1A1A1F] border border-zinc-700 rounded-lg pl-3.5 ${
+                  hasInputText ? 'pr-16' : 'pr-9'
+                } py-2.5 text-xs font-medium text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-zinc-400 focus:ring-2 focus:ring-zinc-400/20 transition-colors`
+          }
         />
         {hasInputText && (
           <button
@@ -194,7 +202,11 @@ export const StationSelect: React.FC<StationSelectProps> = ({
             title="Clear search"
             onMouseDown={(event) => event.preventDefault()}
             onClick={handleClear}
-            className="absolute right-8 p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition-colors"
+            className={`absolute ${
+              variant === 'borderless'
+                ? 'right-6 text-slate-400 hover:text-slate-700 hover:bg-slate-100'
+                : 'right-8 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800'
+            } p-1 rounded-md transition-colors`}
           >
             <X className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
@@ -212,7 +224,11 @@ export const StationSelect: React.FC<StationSelectProps> = ({
               inputRef.current?.focus();
             }
           }}
-          className="absolute right-2.5 p-1 text-slate-500 hover:text-slate-800 transition-transform"
+          className={`absolute ${
+            variant === 'borderless'
+              ? 'right-0 text-slate-500 hover:text-slate-900'
+              : 'right-2.5 text-zinc-400 hover:text-zinc-100'
+          } p-1 transition-transform`}
         >
           <ChevronDown className={`w-4 h-4 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
         </button>
@@ -224,10 +240,14 @@ export const StationSelect: React.FC<StationSelectProps> = ({
           id={listboxId}
           role="listbox"
           aria-label="Stations"
-          className="station-dropdown-list absolute left-0 right-0 z-30 mt-1.5 max-h-[min(240px,40vh)] overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white py-1 shadow-lg"
+          className={`station-dropdown-list absolute left-0 right-0 z-30 mt-1.5 max-h-[min(240px,40vh)] overflow-y-auto overscroll-contain rounded-xl ${
+            variant === 'borderless'
+              ? 'bg-white shadow-[0_12px_32px_rgba(15,23,42,0.12)]'
+              : 'border border-zinc-700 bg-[#141418] shadow-2xl'
+          } py-1`}
         >
           {visibleOptions.length === 0 ? (
-            <li role="status" aria-live="polite" className="px-3.5 py-2.5 text-xs text-slate-500">
+            <li role="status" aria-live="polite" className={`px-3.5 py-2.5 text-xs ${variant === 'borderless' ? 'text-slate-500' : 'text-zinc-400'}`}>
               No matching stations found
             </li>
           ) : (
@@ -248,15 +268,21 @@ export const StationSelect: React.FC<StationSelectProps> = ({
                   onMouseEnter={() => setHighlightedIndex(index)}
                   onClick={() => commitSelection(station)}
                   className={`flex items-center justify-between px-3.5 py-2 text-xs cursor-pointer transition-colors ${
-                    isHighlighted
-                      ? 'bg-blue-50 text-blue-900 font-semibold'
-                      : isSelected
-                      ? 'bg-slate-50 text-slate-900 font-semibold'
-                      : 'text-slate-700 hover:bg-slate-50'
+                    variant === 'borderless'
+                      ? isHighlighted
+                        ? 'bg-blue-50 text-[#3563E9] font-semibold'
+                        : isSelected
+                        ? 'bg-slate-50 text-slate-900 font-semibold'
+                        : 'text-slate-700 hover:bg-slate-50'
+                      : isHighlighted
+                        ? 'bg-[#27272F] text-white font-semibold'
+                        : isSelected
+                        ? 'bg-[#1D1D23] text-zinc-100 font-semibold'
+                        : 'text-zinc-300 hover:bg-[#1E1E24]'
                   }`}
                 >
                   <span className="truncate">{station}</span>
-                  {isSelected && <Check className="w-3.5 h-3.5 text-[#2563EB] shrink-0 ml-2" />}
+                  {isSelected && <Check className={`w-3.5 h-3.5 shrink-0 ml-2 ${variant === 'borderless' ? 'text-[#3563E9]' : 'text-white'}`} />}
                 </li>
               );
             })
