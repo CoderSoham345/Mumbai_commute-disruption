@@ -87,7 +87,8 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
   useEffect(() => {
     if (!resultsFocusTrigger || resultsFocusTrigger === lastHandledTriggerRef.current || !analysisResult) return;
     lastHandledTriggerRef.current = resultsFocusTrigger;
-    resultsCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    resultsCardRef.current?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
     resultsHeadingRef.current?.focus({ preventScroll: true });
   }, [resultsFocusTrigger, analysisResult]);
 
@@ -120,11 +121,11 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 pb-12">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 pb-12 print:block print:pb-0">
       
       {/* COLUMN 1 & 2: Trip Planner & Time Selector Experience (col-span-8) */}
-      <section className="lg:col-span-8 space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+      <section className="lg:col-span-8 space-y-6 print:w-full print:space-y-0">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-1 print:hidden">
           <div className="text-xs font-black text-slate-400 uppercase tracking-wider">TRIP PLANNER & TIME SELECTOR</div>
           <div className="flex items-center gap-2">
             <button
@@ -152,7 +153,7 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
         </div>
 
         {/* Saved Trips Bar */}
-        <div className="bg-[#111827]/80 backdrop-blur-xl rounded-2xl border border-slate-800 p-3.5 flex flex-wrap items-center justify-between gap-3 shadow-xl">
+        <div className="bg-[#111827]/80 backdrop-blur-xl rounded-2xl border border-slate-800 p-3.5 flex flex-wrap items-center justify-between gap-3 shadow-xl print:hidden">
           <div className="flex items-center space-x-2 text-xs font-bold text-slate-300">
             <span>Saved Trips:</span>
           </div>
@@ -244,7 +245,7 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
       </section>
 
       {/* COLUMN 3: Intelligent Advisory Hub Sidebar (col-span-4) */}
-      <section className="lg:col-span-4 space-y-6">
+      <section className="lg:col-span-4 space-y-6 print:hidden">
         <div className="text-xs font-black text-slate-400 uppercase tracking-wider mb-1">Intelligent Advisory Hub</div>
 
         {/* Mini Map Preview Card */}
@@ -385,6 +386,30 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
                 {analysisResult.verdict}
               </span>
             </div>
+
+            {analysisResult.apiError && (
+              <div
+                role="alert"
+                aria-live="polite"
+                className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-950/50 px-3 py-2 text-xs text-amber-100"
+              >
+                <div className="flex items-start gap-2 min-w-0">
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
+                  <p className="leading-snug">{analysisResult.apiError.message}</p>
+                </div>
+                {analysisResult.apiError.retryable && (
+                  <button
+                    type="button"
+                    onClick={onAnalyze}
+                    disabled={isLoading}
+                    className="inline-flex items-center justify-center gap-1 shrink-0 px-2.5 py-1 rounded-lg border border-amber-400/40 bg-amber-500/20 hover:bg-amber-500/30 text-[11px] font-bold text-amber-100 disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
+                  >
+                    <RefreshCw className={`w-3 h-3 ${isLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
+                    <span>{isLoading ? 'Retrying...' : 'Retry'}</span>
+                  </button>
+                )}
+              </div>
+            )}
 
             <div className="space-y-1.5 text-xs text-slate-300 font-mono">
               <p>Central Line Slow: {analysisResult.estimatedDelay}</p>

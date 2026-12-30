@@ -26,6 +26,7 @@ export function filterMatchedAlerts(
 }
 
 interface DiffSimulatorViewProps {
+  onFiltersReset?: () => void;
   analysisResult: AnalysisResult;
   selectedTimeShift: TimeShiftOption | null;
   onSelectTimeShift: (shift: TimeShiftOption) => void;
@@ -36,6 +37,7 @@ interface DiffSimulatorViewProps {
 }
 
 export const DiffSimulatorView: React.FC<DiffSimulatorViewProps> = ({
+  onFiltersReset,
   analysisResult,
   selectedTimeShift,
   onSelectTimeShift,
@@ -102,6 +104,7 @@ export const DiffSimulatorView: React.FC<DiffSimulatorViewProps> = ({
     setter(current.includes(value) ? current.filter((item) => item !== value) : [...current, value]);
 
   const handleResetFilters = () => {
+    onFiltersReset?.();
     setSelectedCorridors([]);
     setSelectedSeverities([]);
   };

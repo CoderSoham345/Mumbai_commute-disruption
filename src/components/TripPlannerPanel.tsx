@@ -13,7 +13,8 @@ import {
   ArrowRight,
   AlertTriangle,
   Copy,
-  Check
+  Check,
+  Printer
 } from 'lucide-react';
 import { CORRIDOR_STATIONS } from '../services/commuteAnalyzer';
 import { CommuteModeFilter, ScheduleRow } from '../types/commute';
@@ -24,6 +25,8 @@ import { COPY_ERROR_MESSAGE, copyTextToClipboard } from '../utils/clipboard';
 import { formatCommuteBrief } from '../utils/commuteBrief';
 import { MAX_PINNED_ROUTES, routesToList, summarizeRoute, togglePinned } from '../utils/routeComparison';
 import { RouteComparison } from './RouteComparison';
+import { suggestDepartureShift } from '../utils/shiftSuggestion';
+import { SmartShiftCard } from './SmartShiftCard';
 
 const CROWD_BADGE_CLASSES: Record<CrowdLevel, string> = {
   Low: 'bg-emerald-950/60 text-emerald-300 border-emerald-800',
@@ -79,6 +82,8 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
   const copyTimerRef = useRef<number | null>(null);
   const isMountedRef = useRef(true);
   const lastHandledStepNonceRef = useRef<number | null>(null);
+  const chooseRideHeadingRef = useRef<HTMLSpanElement | null>(null);
+  const pendingShiftRef = useRef<{ time: string; oldSchedules: ScheduleRow[] } | null>(null);
 
   useEffect(() => {
     if (!requestedStep || requestedStep.nonce === lastHandledStepNonceRef.current) return;
@@ -86,6 +91,20 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
     setPlannerStep(requestedStep.step);
     onStepRequestHandled?.();
   }, [requestedStep, onStepRequestHandled]);
+
+  // After a Smart Shift, select the train at the new time once the recalculated schedules arrive.
+  useEffect(() => {
+    const pending = pendingShiftRef.current;
+    if (!pending || schedules === pending.oldSchedules) return;
+    if (pending.time !== travelTime) {
+      pendingShiftRef.current = null;
+      return;
+    }
+    const shiftedTrip = schedules.find((sch) => sch.mode === 'Train' && sch.adjustedDeparture === pending.time);
+    if (!shiftedTrip) return;
+    pendingShiftRef.current = null;
+    onSelectTrip(shiftedTrip);
+  }, [schedules, travelTime, onSelectTrip]);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -149,7 +168,13 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
   const currentSliderMin = timeToSliderVal(travelTime);
   const isLateNight = currentSliderMin >= 1425 || currentSliderMin <= 30; // 23:45 to 00:30
 
-  const stationOptions = [...new Set(Object.values(CORRIDOR_STATIONS).flat())];
+  const stationOptions = [
+  ...new Set([
+    ...Object.values(CORRIDOR_STATIONS).flat(),
+    'BKC',
+    'Lokmanya Tilak Terminus',
+  ]),
+];
   const detectNearestStation = () => {
     if (!navigator.geolocation) { window.alert('Location detection is not available in this browser.'); return; }
     navigator.geolocation.getCurrentPosition(({ coords }) => {
@@ -176,6 +201,23 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
   const adjustMinutes = (delta: number) => {
     const newMins = Math.max(300, Math.min(1410, currentSliderMin + delta));
     setTravelTime(sliderValToTime(newMins));
+  };
+
+  const shiftSuggestion = modeFilter === 'BEST' ? null : suggestDepartureShift(travelTime, origin, destination);
+
+  const handleShiftDeparture = (departureTime: string) => {
+    pendingShiftRef.current = { time: departureTime, oldSchedules: schedules };
+    setTravelTime(departureTime);
+    // The card disappears after a shift, so keep keyboard focus in this step.
+    chooseRideHeadingRef.current?.focus();
+  };
+
+  const handleLockPlan = () => {
+    // Until the shifted train is selected, selectedTrip still holds the old departure.
+    const isShiftPending = pendingShiftRef.current?.time === travelTime;
+    if (selectedTrip && !isShiftPending) setTravelTime(selectedTrip.adjustedDeparture);
+    setPlannerStep(3);
+    onLockPlan();
   };
 
   const baseMins = currentSliderMin;
@@ -238,11 +280,11 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
   };
 
   return (
-    <div className="bg-[#111827]/80 backdrop-blur-xl rounded-3xl p-6 border border-slate-800 shadow-2xl space-y-6">
+    <div className="bg-[#111827]/80 backdrop-blur-xl rounded-3xl p-6 border border-slate-800 shadow-2xl space-y-6 print:bg-white print:backdrop-blur-none print:border-0 print:shadow-none print:rounded-none print:p-0 print:space-y-0">
       
       {/* Step-by-Step Trip Builder Progress Bar */}
       <div className="space-y-4">
-        <div className="flex items-center justify-between text-xs font-bold">
+        <div className="flex items-center justify-between text-xs font-bold print:hidden">
           <div className="flex items-center space-x-2">
             <span className={`w-7 h-7 rounded-xl flex items-center justify-center ${plannerStep === 1 ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-500/30' : 'bg-slate-800 text-slate-400'}`}>1</span>
             <span className={plannerStep === 1 ? 'text-white' : 'text-slate-400'}>1. Where & When</span>
@@ -394,7 +436,7 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
         {plannerStep === 2 && (
           <div className="space-y-4 animate-fadeIn pt-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-300">Select candidate departure for {travelTime}:</span>
+              <span ref={chooseRideHeadingRef} tabIndex={-1} className="text-xs font-bold text-slate-300">Select candidate departure for {travelTime}:</span>
               <button onClick={() => setPlannerStep(1)} className="text-xs text-indigo-400 font-bold hover:underline">← Back to Where & When</button>
             </div>
 
@@ -407,6 +449,10 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
                   <span>Selected travel time ({travelTime}) is near midnight cutoff (23:45–00:30 IST). Verify final connection before locking plan.</span>
                 </div>
               </div>
+            )}
+
+            {shiftSuggestion && (
+              <SmartShiftCard travelTime={travelTime} suggestion={shiftSuggestion} onShift={handleShiftDeparture} />
             )}
 
             {isComparing ? (
@@ -528,7 +574,7 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
             <p className="text-[10px] text-slate-400 leading-relaxed">{CROWD_DISCLAIMER}</p>
 
             <button
-              onClick={() => { if (selectedTrip) setTravelTime(selectedTrip.adjustedDeparture); setPlannerStep(3); onLockPlan(); }}
+              onClick={handleLockPlan}
               className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:opacity-95 text-white font-bold text-xs shadow-lg transition-all flex items-center justify-center space-x-2"
             >
               <CheckCircle2 className="w-4 h-4" />
@@ -539,32 +585,241 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
 
         {/* STEP 3 — Adjust & Lock Plan */}
         {plannerStep === 3 && (
-          <div className="space-y-4 animate-fadeIn pt-2 text-center py-6">
-            <div className="w-14 h-14 rounded-full bg-emerald-950 text-emerald-400 border border-emerald-700 flex items-center justify-center mx-auto mb-3 shadow-lg">
-              <CheckCircle2 className="w-8 h-8" />
+          <div className="printable-itinerary space-y-4 animate-fadeIn pt-2 text-center py-6 print:max-w-[660px] print:w-full print:mx-auto print:my-4 print:rounded-xl print:border print:border-slate-300 print:border-t-4 print:border-t-[#1d4ed8] print:bg-white print:p-8 print:text-left print:space-y-6">
+            {/* Screen confirmation header */}
+            <div className="print:hidden">
+              <div className="w-14 h-14 rounded-full bg-emerald-950 text-emerald-400 border border-emerald-700 flex items-center justify-center mx-auto mb-3 shadow-lg">
+                <CheckCircle2 className="w-8 h-8" />
+              </div>
+              <h3 className="text-base font-black text-white">Trip Plan Locked Successfully!</h3>
+              <p className="text-xs text-slate-300 max-w-md mx-auto mt-1">
+                Your active trip (<strong className="text-white">{origin} → {destination} at {travelTime}</strong>) has been synchronized across the Interactive Map, Live Schedules, and Disruption Diff Simulator.
+              </p>
             </div>
-            <h3 className="text-base font-black text-white">Trip Plan Locked Successfully!</h3>
-            <p className="text-xs text-slate-300 max-w-md mx-auto">
-              Your active trip (<strong className="text-white">{origin} → {destination} at {travelTime}</strong>) has been synchronized across the Interactive Map, Live Schedules, and Disruption Diff Simulator.
-            </p>
-            {selectedTrip && (
-              <div className="max-w-md mx-auto p-3 rounded-2xl bg-[#0b0f19] border border-slate-800 text-xs flex items-center justify-between gap-2 text-left">
-                <div>
-                  <span className="font-bold text-white block">{selectedTrip.lineOrRoute}</span>
-                  <span className="text-[11px] text-slate-400">{selectedTrip.platformOrFrequency} · {selectedTrip.statusNote}</span>
-                </div>
-                <span className="px-2 py-0.5 rounded-full bg-indigo-950/80 text-indigo-300 border border-indigo-800 text-[10px] font-black shrink-0">
+
+            {/* Print-only ticket header */}
+            <header className="hidden print:flex items-start justify-between gap-4 border-b border-slate-200 pb-4">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#1d4ed8]">
+                  AURA Commute Intelligence
+                </p>
+                <h2 className="text-xl font-bold tracking-[0.04em] text-[#0f172a] mt-1">
+                  COMMUTE ITINERARY
+                </h2>
+              </div>
+              {selectedTrip && (
+                <span className="px-2.5 py-1 rounded-full border border-slate-300 bg-[#f8fafc] text-[#0f172a] text-[11px] font-semibold tracking-wide shrink-0 mt-1">
                   {selectedTrip.status}
                 </span>
+              )}
+            </header>
+
+            {/* Print-only journey focus section */}
+            <section aria-label="Journey summary" className="hidden print:block space-y-4">
+              <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-4">
+                <div className="min-w-0">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+                    Origin
+                  </p>
+                  <p className="text-2xl font-bold leading-tight text-[#0f172a] mt-1 break-words">
+                    {origin}
+                  </p>
+                </div>
+
+                <div aria-hidden="true" className="flex items-center w-20 px-1 pt-4">
+                  <span className="w-2 h-2 rounded-full border-2 border-[#1d4ed8] bg-white shrink-0" />
+                  <span className="h-px flex-1 bg-[#1d4ed8]/60" />
+                  <span className="w-2 h-2 border-r-2 border-t-2 border-[#1d4ed8] rotate-45 -ml-1.5 shrink-0" />
+                </div>
+
+                <div className="min-w-0 text-right">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+                    Destination
+                  </p>
+                  <p className="text-2xl font-bold leading-tight text-[#0f172a] mt-1 break-words">
+                    {destination}
+                  </p>
+                </div>
               </div>
+
+              <div className="flex items-baseline justify-between gap-4 border-t border-slate-100 pt-3">
+                <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+                  Planned Departure
+                </span>
+                <span className="font-mono text-base font-semibold text-[#0f172a]">
+                  {travelTime}
+                </span>
+              </div>
+            </section>
+
+            {/* Selected service card */}
+            {selectedTrip ? (
+              <section
+                aria-label="Selected service details"
+                className="max-w-md mx-auto p-3 rounded-2xl bg-[#0b0f19] border border-slate-800 text-xs text-left space-y-2.5 print:max-w-none print:mx-0 print:p-5 print:rounded-lg print:bg-[#f8fafc] print:border-slate-200 print:text-[#0f172a] print:space-y-4"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="font-bold text-white block print:text-base print:text-[#0f172a]">
+                      {selectedTrip.lineOrRoute}
+                    </span>
+                    <span className="text-[11px] text-slate-400 print:hidden">
+                      {[selectedTrip.mode, selectedTrip.platformOrFrequency, selectedTrip.statusNote]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </span>
+                    <span className="hidden print:inline-block mt-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#1d4ed8]">
+                      {selectedTrip.mode}
+                    </span>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-full bg-indigo-950/80 text-indigo-300 border border-indigo-800 text-[10px] font-black shrink-0 print:hidden">
+                    {selectedTrip.status}
+                  </span>
+                </div>
+
+                {/* Timings & platform/frequency grid */}
+                {(selectedTrip.scheduledDeparture ||
+                  selectedTrip.adjustedDeparture ||
+                  (Number.isFinite(selectedTrip.adjustedDurationMins) && selectedTrip.adjustedDurationMins > 0) ||
+                  selectedTrip.platformOrFrequency) && (
+                  <dl className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-3 gap-2 print:gap-4 pt-2 print:pt-3 border-t border-slate-800 print:border-slate-200 text-[11px] print:text-xs">
+                    {(selectedTrip.scheduledDeparture || selectedTrip.adjustedDeparture) && (
+                      <div>
+                        <dt className="text-slate-400 font-semibold print:text-[10px] print:uppercase print:tracking-[0.12em] print:text-slate-500">
+                          Departure
+                        </dt>
+                        <dd className="font-mono font-bold text-slate-100 print:text-sm print:font-semibold print:text-[#0f172a] print:mt-0.5">
+                          {selectedTrip.adjustedDeparture || selectedTrip.scheduledDeparture}
+                        </dd>
+                        {selectedTrip.scheduledDeparture &&
+                          selectedTrip.adjustedDeparture &&
+                          selectedTrip.scheduledDeparture !== selectedTrip.adjustedDeparture && (
+                            <dd className="font-mono text-[10px] text-slate-400 print:text-[11px] print:text-slate-500 print:mt-0.5">
+                              Scheduled {selectedTrip.scheduledDeparture}
+                            </dd>
+                          )}
+                      </div>
+                    )}
+                    {Number.isFinite(selectedTrip.adjustedDurationMins) && selectedTrip.adjustedDurationMins > 0 && (
+                      <div>
+                        <dt className="text-slate-400 font-semibold print:text-[10px] print:uppercase print:tracking-[0.12em] print:text-slate-500">
+                          Duration
+                        </dt>
+                        <dd className="font-mono font-bold text-slate-100 print:text-sm print:font-semibold print:text-[#0f172a] print:mt-0.5">
+                          {selectedTrip.adjustedDurationMins} mins
+                        </dd>
+                        {Number.isFinite(selectedTrip.durationMins) &&
+                          selectedTrip.durationMins > 0 &&
+                          selectedTrip.durationMins !== selectedTrip.adjustedDurationMins && (
+                            <dd className="font-mono text-[10px] text-slate-400 print:text-[11px] print:text-slate-500 print:mt-0.5">
+                              Scheduled {selectedTrip.durationMins} mins
+                            </dd>
+                          )}
+                      </div>
+                    )}
+                    {selectedTrip.platformOrFrequency && (
+                      <div className="hidden print:block">
+                        <dt className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">
+                          {selectedTrip.mode === 'BEST' ? 'Frequency' : 'Platform'}
+                        </dt>
+                        <dd className="text-sm font-semibold text-[#0f172a] mt-0.5">
+                          {selectedTrip.platformOrFrequency}
+                        </dd>
+                      </div>
+                    )}
+                  </dl>
+                )}
+
+                {/* Print-only status row */}
+                {selectedTrip.statusNote && (
+                  <div className="hidden print:flex items-baseline justify-between gap-4 pt-3 border-t border-slate-200 text-xs">
+                    <p className="text-slate-700 leading-relaxed">
+                      <span className="font-semibold text-[#0f172a] mr-1.5">Note:</span>
+                      {selectedTrip.statusNote}
+                    </p>
+                    <span className="font-semibold text-slate-600 shrink-0">
+                      {selectedTrip.status}
+                    </span>
+                  </div>
+                )}
+              </section>
+            ) : (
+              <p className="hidden print:block rounded-lg border border-slate-200 bg-[#f8fafc] p-5 text-sm text-slate-700">
+                No specific service selected. Showing planned origin, destination, and departure time only.
+              </p>
             )}
 
-            <div className="pt-4 flex items-center justify-center space-x-3">
+            {/* Print-only vertical stops timeline (only when real stopByStop data exists) */}
+            {selectedTrip?.stopByStop && selectedTrip.stopByStop.length > 0 && (
+              <section aria-label="Stops timeline" className="hidden print:block pt-1">
+                <h3 className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500 mb-3">
+                  Stops
+                </h3>
+                <ol className="space-y-0">
+                  {selectedTrip.stopByStop.map((stop, idx) => {
+                    const isFirst = idx === 0;
+                    const isLast = idx === selectedTrip.stopByStop!.length - 1;
+                    return (
+                      <li key={`${stop.station}-${idx}`} className="flex items-stretch gap-3">
+                        <div aria-hidden="true" className="flex flex-col items-center w-3 shrink-0">
+                          <span className={`w-px flex-1 ${isFirst ? 'bg-transparent' : 'bg-slate-300'}`} />
+                          <span
+                            className={`w-2.5 h-2.5 rounded-full border-2 border-[#1d4ed8] shrink-0 ${
+                              isFirst || isLast ? 'bg-[#1d4ed8]' : 'bg-white'
+                            }`}
+                          />
+                          <span className={`w-px flex-1 ${isLast ? 'bg-transparent' : 'bg-slate-300'}`} />
+                        </div>
+                        <div className="flex-1 flex items-baseline justify-between gap-4 py-1.5 border-b border-slate-100 last:border-b-0">
+                          <span
+                            className={`text-sm text-[#0f172a] ${
+                              isFirst || isLast ? 'font-semibold' : 'font-normal'
+                            }`}
+                          >
+                            {stop.station}
+                          </span>
+                          {Number.isFinite(stop.timeOffsetMins) && (
+                            <span className="font-mono text-xs text-slate-500 shrink-0">
+                              +{stop.timeOffsetMins} min
+                            </span>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </section>
+            )}
+
+            {/* Print-only ticket footer */}
+            <footer className="hidden print:block border-t border-slate-200 pt-4 text-left">
+              <p className="text-[11px] font-semibold text-[#0f172a]">
+                Generated by AURA Commute Intelligence
+              </p>
+              <p className="text-[10px] text-slate-500 mt-0.5 leading-relaxed">
+                Timings and service status reflect the available commute analysis at the time of printing. Please verify live station announcements before boarding.
+              </p>
+            </footer>
+
+            <div className="pt-4 flex flex-wrap items-center justify-center gap-3 print:hidden">
               <button
+                type="button"
                 onClick={() => setPlannerStep(1)}
-                className="py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs border border-slate-700"
+                className="py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs border border-slate-700 cursor-pointer"
               >
                 Edit Trip Parameters
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (typeof window !== 'undefined' && typeof window.print === 'function') {
+                    window.print();
+                  }
+                }}
+                className="py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs border border-indigo-500 inline-flex items-center gap-1.5 shadow-md transition-colors cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Print / Save as PDF</span>
               </button>
             </div>
           </div>

@@ -7,6 +7,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, X } from 'lucide-react';
 import {
   filterStationOptions,
+  getMatchedStationAlias,
   nextStationHighlightIndex,
   scrollActiveOptionIntoView,
 } from '../utils/stationSelect';
@@ -183,9 +184,8 @@ export const StationSelect: React.FC<StationSelectProps> = ({
           }}
           onChange={handleInputChange}
           onKeyDown={handleKeyDown}
-          className={`w-full bg-slate-50 border border-slate-200 rounded-xl pl-3.5 ${
-            hasInputText ? 'pr-16' : 'pr-9'
-          } py-2.5 text-xs font-medium text-slate-800 focus:outline-none focus:border-blue-400`}
+          className={`w-full bg-slate-50 border border-slate-200 rounded-xl pl-3.5 ${hasInputText ? 'pr-16' : 'pr-9'
+            } py-2.5 text-xs font-medium text-slate-800 focus:outline-none focus:border-blue-400`}
         />
         {hasInputText && (
           <button
@@ -234,6 +234,9 @@ export const StationSelect: React.FC<StationSelectProps> = ({
             visibleOptions.map((station, index) => {
               const isHighlighted = index === highlightedIndex;
               const isSelected = station === value;
+              const matchedAlias = isFiltering
+                ? getMatchedStationAlias(station, query)
+                : null;
               return (
                 <li
                   key={station}
@@ -247,15 +250,20 @@ export const StationSelect: React.FC<StationSelectProps> = ({
                   onPointerDown={(event) => event.preventDefault()}
                   onMouseEnter={() => setHighlightedIndex(index)}
                   onClick={() => commitSelection(station)}
-                  className={`flex items-center justify-between px-3.5 py-2 text-xs cursor-pointer transition-colors ${
-                    isHighlighted
-                      ? 'bg-blue-50 text-blue-900 font-semibold'
-                      : isSelected
-                      ? 'bg-slate-50 text-slate-900 font-semibold'
-                      : 'text-slate-700 hover:bg-slate-50'
-                  }`}
+                 className={`flex items-center justify-between px-3.5 py-2 text-xs cursor-pointer transition-colors ${
+  isHighlighted
+    ? 'bg-blue-50 text-blue-900 font-semibold'
+    : isSelected
+    ? 'bg-slate-50 text-slate-900 font-semibold'
+    : 'text-slate-700 hover:bg-slate-50'
+}`}
                 >
                   <span className="truncate">{station}</span>
+                  {matchedAlias && (
+                    <span className="ml-2 shrink-0 text-[10px] text-slate-400">
+                      Matched: {matchedAlias.toUpperCase()}
+                    </span>
+                  )}
                   {isSelected && <Check className="w-3.5 h-3.5 text-[#2563EB] shrink-0 ml-2" />}
                 </li>
               );
