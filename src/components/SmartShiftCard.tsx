@@ -20,18 +20,18 @@ export const SmartShiftCard: React.FC<SmartShiftCardProps> = ({ travelTime, sugg
   return (
     <section
       aria-label="Smart Shift Suggestion"
-      className="p-3.5 rounded-2xl bg-emerald-950/40 border border-emerald-800 flex flex-wrap items-center justify-between gap-3 text-xs"
+      className="p-4 rounded-2xl bg-[linear-gradient(to_bottom,#ecfdf5_0%,#f0fdf4_70%,rgba(255,255,255,0.6)_100%)] border border-emerald-200/80 flex flex-wrap items-center justify-between gap-3 text-xs"
     >
       <div className="flex items-center space-x-3">
-        <Clock className="w-5 h-5 text-emerald-400 shrink-0" aria-hidden="true" />
+        <Clock className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
         <div>
-          <strong className="block font-bold text-emerald-200">Smart Shift Suggestion: {delta}</strong>
-          <span className="block text-slate-300">
+          <strong className="block font-bold text-slate-900">Smart Shift Suggestion: {delta}</strong>
+          <span className="block text-slate-600">
             Leave at {departureTime} instead of {travelTime}
           </span>
-          <span className="block text-slate-300">
+          <span className="block text-slate-600">
             Estimated crowd:{' '}
-            <strong className="text-white">
+            <strong className="text-slate-900">
               {from} <span aria-hidden="true">→</span><span className="sr-only">to</span> {to}
             </strong>
           </span>
@@ -41,7 +41,7 @@ export const SmartShiftCard: React.FC<SmartShiftCardProps> = ({ travelTime, sugg
         type="button"
         onClick={() => onShift(departureTime)}
         aria-label={`Shift Departure to ${departureTime}`}
-        className="px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300"
+        className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500"
       >
         Shift Departure
       </button>
