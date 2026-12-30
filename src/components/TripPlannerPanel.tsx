@@ -22,6 +22,8 @@ import { areSameStation, SAME_STATION_ERROR } from '../utils/stationSelect';
 import { CROWD_DISCLAIMER, estimateCrowdComfort, type CrowdLevel } from '../utils/crowdComfort';
 import { COPY_ERROR_MESSAGE, copyTextToClipboard } from '../utils/clipboard';
 import { formatCommuteBrief } from '../utils/commuteBrief';
+import { MAX_PINNED_ROUTES, routesToList, summarizeRoute, togglePinned } from '../utils/routeComparison';
+import { RouteComparison } from './RouteComparison';
 
 const CROWD_BADGE_CLASSES: Record<CrowdLevel, string> = {
   Low: 'bg-emerald-950/60 text-emerald-300 border-emerald-800',
@@ -72,6 +74,8 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
   const [stationValidationError, setStationValidationError] = useState<string | null>(null);
   const [copiedTripId, setCopiedTripId] = useState<string | null>(null);
   const [copyErrorTripId, setCopyErrorTripId] = useState<string | null>(null);
+  const [isComparing, setIsComparing] = useState(false);
+  const [pinnedIds, setPinnedIds] = useState<string[]>([]);
   const copyTimerRef = useRef<number | null>(null);
   const isMountedRef = useRef(true);
   const lastHandledStepNonceRef = useRef<number | null>(null);
@@ -221,6 +225,17 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
       stopByStop: [{ station: origin, timeOffsetMins: 0 }, { station: destination, timeOffsetMins: 45 }]
     }
   ];
+
+  const visibleSchedules = routesToList(candidateSchedules, isComparing, selectedTrip?.id);
+  // Pins for routes that are no longer listed (new stations or mode) drop out here.
+  const pinnedRoutes = pinnedIds.flatMap((id) => {
+    const match = visibleSchedules.find((sch) => sch.id === id);
+    return match ? [summarizeRoute(match, origin, destination)] : [];
+  });
+  const clearComparison = () => {
+    setIsComparing(false);
+    setPinnedIds([]);
+  };
 
   return (
     <div className="bg-[#111827]/80 backdrop-blur-xl rounded-3xl p-6 border border-slate-800 shadow-2xl space-y-6">
@@ -394,8 +409,21 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
               </div>
             )}
 
+            {isComparing ? (
+              <RouteComparison routes={pinnedRoutes} onClear={clearComparison} />
+            ) : (
+              <button
+                type="button"
+                onClick={() => setIsComparing(true)}
+                className="py-2 px-4 rounded-xl border border-indigo-800 bg-indigo-950/60 text-indigo-300 text-xs font-bold"
+              >
+                Compare routes
+              </button>
+            )}
+
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              {candidateSchedules.slice(0, 3).map((sch) => {
+              {visibleSchedules.map((sch) => {
+                const isPinned = pinnedRoutes.some((route) => route.id === sch.id);
                 const isSelected = selectedTrip?.id === sch.id;
                 const crowd = estimateCrowdComfort(sch, origin, destination);
                 const isCopied = copiedTripId === sch.id;
@@ -467,6 +495,24 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
                         {isCopied ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : <Copy className="w-3.5 h-3.5" aria-hidden="true" />}
                         <span>{isCopied ? 'Copied!' : 'Copy Summary'}</span>
                       </button>
+
+                      {isComparing && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setPinnedIds(togglePinned(pinnedRoutes.map((route) => route.id), sch.id));
+                          }}
+                          aria-pressed={isPinned}
+                          aria-label={`Pin ${sch.lineOrRoute} to compare`}
+                          disabled={!isPinned && pinnedRoutes.length >= MAX_PINNED_ROUTES}
+                          className={`w-full py-1.5 rounded-xl border text-[11px] font-bold disabled:opacity-40 ${
+                            isPinned ? 'bg-indigo-600 border-indigo-500 text-white' : 'bg-slate-900 border-slate-700 text-slate-300'
+                          }`}
+                        >
+                          {isPinned ? 'Pinned' : 'Pin to compare'}
+                        </button>
+                      )}
 
                       {hasCopyError && (
                         <p role="alert" className="text-[10px] font-semibold text-rose-300 text-center">
