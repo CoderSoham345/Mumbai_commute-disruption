@@ -6,7 +6,32 @@
 import React, { useState } from 'react';
 import { ScheduleRow } from '../types/commute';
 import { formatCount } from '../utils/formatCount';
-import { estimateCrowdComfort, inferRailDirection, type CrowdLevel } from '../utils/crowdComfort';
+import { estimateCrowdComfort, estimateCrowdTrend, inferRailDirection, type CrowdLevel } from '../utils/crowdComfort';
+
+const crowdStyle = {
+  Low: { y: 13, color: '#4ADE80' },
+  Moderate: { y: 8, color: '#FBBF24' },
+  High: { y: 3, color: '#F87171' },
+};
+
+function CrowdSparkline({ levels }: { levels: readonly [CrowdLevel, CrowdLevel, CrowdLevel] }) {
+  const [before, now, after] = levels;
+  const change = crowdStyle[before].y - crowdStyle[after].y;
+  const trend = change > 0 ? 'rising' : change < 0 ? 'easing' : 'steady';
+  const label = `Crowd trend: ${trend} (estimated). 30 minutes before: ${before}, now: ${now}, in 30 minutes: ${after}`;
+  const points = levels.map((level, i) => ({ x: 3 + i * 21, ...crowdStyle[level] }));
+
+  return (
+    <span className="flex items-center gap-2 text-xs" style={{ color: crowdStyle[now].color }}>
+      {now} Crowd
+      <svg width="48" height="16" viewBox="0 0 48 16" role="img" aria-label={label} className="shrink-0">
+        <title>{label}</title>
+        <polyline points={points.map(({ x, y }) => `${x},${y}`).join(' ')} fill="none" stroke="currentColor" strokeWidth="1.5" />
+        {points.map(({ x, y, color }) => <circle key={x} cx={x} cy={y} r="2.5" fill={color} />)}
+      </svg>
+    </span>
+  );
+}
 
 export interface ScheduleFilterState {
   searchQuery: string;
@@ -288,7 +313,7 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
                 </tr>
               ) : (
                 visibleSchedules.map((row) => {
-                  const crowd = estimateCrowdComfort(row, origin, destination);
+                  const trend = estimateCrowdTrend(row, origin, destination);
                   const isSelected = selectedRow?.id === row.id;
                   return (
                     <tr
@@ -311,7 +336,10 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
                       <td className="p-3.5 text-slate-300">{origin} → {destination}</td>
                       <td className="p-3.5 font-mono text-slate-400">{row.scheduledDeparture}</td>
                       <td className="p-3.5 font-mono font-bold text-white">{row.adjustedDeparture}</td>
-                      <td className="p-3.5 text-slate-300 truncate">{row.platformOrFrequency} · {row.statusNote} ({crowd?.label ?? 'Moderate'} Crowd)</td>
+                      <td className="p-3.5 text-slate-300">
+                        <div className="truncate">{row.platformOrFrequency} · {row.statusNote}</div>
+                        {trend ? <CrowdSparkline levels={trend} /> : 'Moderate Crowd'}
+                      </td>
                       <td className="p-3.5">
                         <span className="px-2.5 py-1 rounded-full text-[10px] font-black bg-indigo-950/80 text-indigo-300 border border-indigo-800">
                           {row.status}

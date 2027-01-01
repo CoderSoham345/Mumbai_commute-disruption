@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { addStationAnalysis, frequentStations, loadStationCounts } from './utils/frequentStations';
 import React, { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import { getInitialRouteState, useRouteQuerySync } from './hooks/useRouteQuerySync';
 import { useDocumentMeta } from './hooks/useDocumentMeta';
@@ -21,9 +22,22 @@ import { formatDebugSnapshotJson } from './utils/debugSnapshot';
 import { workspaceShortcut } from './utils/workspaceAccessibility';
 import { routeStatus } from './utils/routeStatus';
 import { areSameStation } from './utils/stationSelect';
+import {
+  createDefaultPlannerSnapshot,
+  PlannerSnapshot,
+  UNDO_TOAST_DURATION_MS,
+} from './utils/workbenchReset';
 import { OverviewWorkbench } from './components/OverviewWorkbench';
 import { ErrorBoundary } from './components/ErrorBoundary';
+ feat/207-pwa-install
+import { InstallBanner } from './components/InstallBanner';
+
+ feat/131-smart-shift-suggestion
+import { UndoToast } from './components/UndoToast';
+
+ main
 import { I18nProvider, useI18n } from './i18n/I18nContext';
+ main
 
 // Secondary tabs load on first visit; the Route Workbench stays in the main bundle.
 const TransitMapView = lazy(() => import('./components/TransitMapView').then((m) => ({ default: m.TransitMapView })));
@@ -47,11 +61,18 @@ function AppShell() {
   const [initialRoute] = useState(getInitialRouteState);
   const [origin, setOrigin] = useState(initialRoute.origin);
   const [destination, setDestination] = useState(initialRoute.destination);
+  const [stationCounts, setStationCounts] = useState(loadStationCounts);
+  const lastAnalyzedRoute = useRef([initialRoute.origin, initialRoute.destination]);
   const [announcement, setAnnouncement] = useState('');
   const [travelTime, setTravelTime] = useState(initialRoute.travelTime);
+ feat/url-state-sync-share-button
+  const [weatherMode, setWeatherMode] = useState<WeatherMode>(initialRoute.weatherMode);
+  useRouteQuerySync(origin, destination, travelTime, weatherMode);
+
   useRouteQuerySync(origin, destination, travelTime);
   useDocumentMeta(origin, destination, travelTime);
   const [weatherMode, setWeatherMode] = useState<WeatherMode>('normal');
+ main
   const latestRequest = useRef(0);
   const shouldScrollResultsRef = useRef(false);
   const [resultsFocusTrigger, setResultsFocusTrigger] = useState(0);
@@ -78,6 +99,8 @@ function AppShell() {
   const [selectedTrip, setSelectedTrip] = useState<ScheduleRow | null>(null);
   const [plannerStepRequest, setPlannerStepRequest] = useState<{ step: number; nonce: number } | null>(null);
   const plannerStepNonceRef = useRef(0);
+  const [undoSnapshot, setUndoSnapshot] = useState<PlannerSnapshot | null>(null);
+  const undoTimerRef = useRef<number | null>(null);
 
   const handleSwapStations = () => {
     setOrigin(destination);
@@ -102,7 +125,13 @@ function AppShell() {
   }, [origin, destination]);
 
   const messageTimer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(messageTimer.current), []);
+  useEffect(() => () => {
+    window.clearTimeout(messageTimer.current);
+    if (undoTimerRef.current !== null) {
+      window.clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+  }, []);
 
   const announce = (message: string, explicit = false) => {
     window.clearTimeout(messageTimer.current);
@@ -141,6 +170,11 @@ function AppShell() {
       });
       if (controller.signal.aborted || request !== latestRequest.current) return;
       setAnalysisResult(res);
+      const [lastOrigin, lastDestination] = lastAnalyzedRoute.current;
+      if (focusResults || origin !== lastOrigin || destination !== lastDestination) {
+        setStationCounts(addStationAnalysis(stationCounts, [origin, destination]));
+        lastAnalyzedRoute.current = [origin, destination];
+      }
       announce(routeStatus(res), shouldScrollResultsRef.current);
       if (shouldScrollResultsRef.current) {
         shouldScrollResultsRef.current = false;
@@ -205,19 +239,68 @@ function AppShell() {
     setActiveView(1);
   };
 
+  const clearUndoToast = () => {
+    if (undoTimerRef.current !== null) {
+      window.clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+    setUndoSnapshot(null);
+  };
+
+  const applyPlannerSnapshot = (snapshot: PlannerSnapshot) => {
+    setOrigin(snapshot.origin);
+    setDestination(snapshot.destination);
+    setTravelTime(snapshot.travelTime);
+    setBufferMinutes(snapshot.bufferMinutes);
+    setModeFilter(snapshot.modeFilter);
+    setRawAdvisoriesText(snapshot.rawAdvisoriesText);
+    setWeatherMode(snapshot.weatherMode);
+    setSelectedTimeShift(snapshot.selectedTimeShift);
+    setSelectedTrip(snapshot.selectedTrip);
+  };
+
   const handleResetPlanner = () => {
-    setOrigin('Bhandup');
-    setDestination('CSMT');
-    setTravelTime('12:30 PM');
-    setBufferMinutes(30);
-    setModeFilter('All');
-    setRawAdvisoriesText(SUNDAY_MEGA_BLOCK_PACK);
-    setWeatherMode('normal');
-    setSelectedTimeShift(null);
-    setSelectedTrip(null);
+    clearUndoToast();
+    applyPlannerSnapshot(createDefaultPlannerSnapshot(SUNDAY_MEGA_BLOCK_PACK));
     setPlannerStepRequest(null);
     setActiveView(1);
     setAnnouncement(t('app.announcements.plannerReset'));
+  };
+
+ feat/131-smart-shift-suggestion
+  const handleResetWorkbench = () => {
+    const previousState: PlannerSnapshot = {
+      origin,
+      destination,
+      travelTime,
+      bufferMinutes,
+      modeFilter,
+      weatherMode,
+      rawAdvisoriesText,
+      selectedTimeShift,
+      selectedTrip,
+    };
+
+    if (undoTimerRef.current !== null) {
+      window.clearTimeout(undoTimerRef.current);
+    }
+
+    applyPlannerSnapshot(createDefaultPlannerSnapshot(SUNDAY_MEGA_BLOCK_PACK));
+    setPlannerStepRequest(null);
+    setUndoSnapshot(previousState);
+    announce('Workbench reset to defaults. Undo available for 5 seconds.', true);
+
+    undoTimerRef.current = window.setTimeout(() => {
+      setUndoSnapshot(null);
+      undoTimerRef.current = null;
+    }, UNDO_TOAST_DURATION_MS);
+  };
+
+  const handleUndoReset = () => {
+    if (!undoSnapshot) return;
+    applyPlannerSnapshot(undoSnapshot);
+    clearUndoToast();
+    announce('Previous workbench state restored.', true);
   };
 
   const localizedTabSkeleton = (
@@ -227,6 +310,7 @@ function AppShell() {
       <div className="h-64 rounded-2xl bg-white/10" />
     </div>
   );
+ main
 
   return (
       <div className="min-h-screen bg-[#0b0f19] text-slate-100 antialiased font-sans pb-24 selection:bg-indigo-500 selection:text-white print:min-h-0 print:bg-white print:text-slate-900 print:pb-0">
@@ -313,6 +397,7 @@ function AppShell() {
               destination={destination}
               setDestination={setDestination}
               onSwapStations={handleSwapStations}
+              frequentStations={frequentStations(stationCounts)}
               travelTime={travelTime}
               setTravelTime={setTravelTime}
               bufferMinutes={bufferMinutes}
@@ -327,6 +412,7 @@ function AppShell() {
               resultsFocusTrigger={resultsFocusTrigger}
               weatherMode={weatherMode}
               setWeatherMode={setWeatherMode}
+              onResetWorkbench={handleResetWorkbench}
               onJumpView={(v) => setActiveView(v)}
               selectedTrip={selectedTrip}
               onSelectTrip={(trip) => { setSelectedTrip(trip); setTravelTime(trip.adjustedDeparture); }}
@@ -393,6 +479,8 @@ function AppShell() {
           </ErrorBoundary>
         </main>
 
+        <InstallBanner />
+
         <footer className="max-w-[1440px] w-full mx-auto px-6 pb-6 flex items-center justify-end gap-3 text-xs text-slate-500 print:hidden">
           {debugCopied && (
             <span role="status" className="font-semibold text-emerald-700">
@@ -425,6 +513,14 @@ function AppShell() {
             {t('app.copyDebugState')}
           </button>
         </footer>
+
+        {undoSnapshot && (
+          <UndoToast
+            message="Workbench reset to defaults."
+            onUndo={handleUndoReset}
+            onDismiss={clearUndoToast}
+          />
+        )}
       </div>
   );
 }

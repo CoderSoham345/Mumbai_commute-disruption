@@ -25,6 +25,12 @@
       }
     }
   },
+  "install": {
+    "title": "AURA इंस्टॉल करें",
+    "description": "होम स्क्रीन से सीधे व्यवधान की जानकारी देखें।",
+    "action": "इंस्टॉल करें",
+    "dismiss": "अभी नहीं"
+  },
   "language": {
     "switcherLabel": "भाषा चुनें",
     "en": "EN",
@@ -127,6 +133,7 @@
       "toggleListAria": "स्टेशन सूची खोलें या बंद करें",
       "stationsListboxAria": "स्टेशन",
       "noStationsFound": "कोई मेल खाने वाला स्टेशन नहीं मिला",
+      "frequentStations": "अक्सर चुने गए स्टेशन",
       "matchedAlias": "मेल: {{alias}}"
     },
     "errors": {

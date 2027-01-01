@@ -3,17 +3,39 @@
 
 @layer base {
   body {
-    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    font-family: 'Plus Jakarta Sans', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
   }
   .font-mono {
-    font-family: 'JetBrains Mono', monospace;
+    font-family: 'JetBrains Mono', 'Noto Sans Devanagari', monospace;
+  }
+  /* Extra vertical breathing room for Devanagari matras and conjuncts without affecting English. */
+  :is(:lang(mr), :lang(hi)) {
+    line-height: 1.6;
+  }
+  :is(button, textarea):is(:lang(mr), :lang(hi)) {
+    line-height: 1.5;
   }
 }
 
 /* Accessible focus indicators remain visible even on controls with focus:outline-none. */
-:is(button, a, input, textarea, select, [role="tab"], [role="tabpanel"]):focus-visible {
+:is(button, a, input, textarea, select, [tabindex], [role="button"], [role="radio"], [role="tab"], [role="tabpanel"]):focus-visible {
   outline: 3px solid #818cf8;
   outline-offset: 2px;
+}
+
+.station-marker .station-focus-ring {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.station-marker:focus-visible .station-focus-ring {
+  visibility: visible;
+}
+
+@media (forced-colors: active) {
+  :is(button, a, input, textarea, select, [tabindex], [role="button"]):focus-visible {
+    outline-color: Highlight;
+  }
 }
 
 /* Bound station picker dropdown list on short mobile viewports (< 700px) with internal scrolling. */
@@ -37,7 +59,13 @@
   border: 1px solid rgba(0, 0, 0, 0.08);
 }
 
- reduced-motion
+ feat/196-hinglish-status-pings
+
+ feat/131-smart-shift-suggestion
+/* Respect reduced motion preferences. */
+
+ main
+ main
 @media (prefers-reduced-motion: reduce) {
   .animate-pulse {
     animation: none;
@@ -46,6 +74,8 @@
   *, *::before, *::after {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
 
 @page {
   size: auto;
@@ -70,6 +100,5 @@
     backdrop-filter: none !important;
     break-inside: avoid;
     page-break-inside: avoid;
- main
   }
 }

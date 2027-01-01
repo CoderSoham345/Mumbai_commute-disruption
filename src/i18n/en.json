@@ -25,6 +25,12 @@
       }
     }
   },
+  "install": {
+    "title": "Install AURA",
+    "description": "Open disruptions straight from your home screen.",
+    "action": "Install",
+    "dismiss": "Not now"
+  },
   "language": {
     "switcherLabel": "Language selection",
     "en": "EN",
@@ -127,6 +133,7 @@
       "toggleListAria": "Toggle station list",
       "stationsListboxAria": "Stations",
       "noStationsFound": "No matching stations found",
+      "frequentStations": "Frequent stations",
       "matchedAlias": "Matched: {{alias}}"
     },
     "errors": {

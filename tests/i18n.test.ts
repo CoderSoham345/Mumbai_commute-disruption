@@ -8,9 +8,11 @@ import {
   DEFAULT_LOCALE,
   LOCALE_STORAGE_KEY,
   SUPPORTED_LOCALES,
+  detectBrowserLocale,
   getDictionary,
   isSupportedLocale,
   loadStoredLocale,
+  resolveInitialLocale,
   saveStoredLocale,
   translate,
 } from '../src/i18n';
@@ -323,5 +325,98 @@ test('LanguageSwitcher renders compact EN | मराठी | हिंदी co
     await act(async () => {
       root.unmount();
     });
+  });
+});
+
+test('detectBrowserLocale matches supported primary subtags and falls back safely to en', async () => {
+  assert.equal(detectBrowserLocale(['mr-IN', 'en-US']), 'mr');
+  assert.equal(detectBrowserLocale(['mr']), 'mr');
+  assert.equal(detectBrowserLocale(['MR_IN']), 'mr');
+  assert.equal(detectBrowserLocale(['hi-IN', 'en-US']), 'hi');
+  assert.equal(detectBrowserLocale(['hi']), 'hi');
+  assert.equal(detectBrowserLocale(['fr-FR', 'hi-IN']), 'hi');
+  assert.equal(detectBrowserLocale(['en-GB', 'mr-IN']), 'en');
+  assert.equal(detectBrowserLocale(['fr', 'de']), 'en');
+  assert.equal(detectBrowserLocale(['ja-JP']), 'en');
+  assert.equal(detectBrowserLocale([]), 'en');
+  assert.equal(detectBrowserLocale(null), 'en');
+  assert.equal(detectBrowserLocale(['', '<script>', '__proto__']), 'en');
+
+  await withDom(async (window) => {
+    Object.defineProperty(window.navigator, 'languages', {
+      configurable: true,
+      get: () => [],
+    });
+    Object.defineProperty(window.navigator, 'language', {
+      configurable: true,
+      get: () => 'hi-IN',
+    });
+    assert.equal(detectBrowserLocale(), 'hi');
+
+    Object.defineProperty(window, 'navigator', {
+      configurable: true,
+      get() {
+        throw new Error('SecurityError');
+      },
+    });
+    assert.equal(detectBrowserLocale(), DEFAULT_LOCALE);
+  });
+});
+
+test('resolveInitialLocale and I18nProvider detect browser locale on first visit and let localStorage win', async () => {
+  await withDom(async (window) => {
+    const { createRoot } = await import('react-dom/client');
+    const container = window.document.getElementById('root')!;
+    const setLanguages = (langs: string[]) => {
+      Object.defineProperty(window.navigator, 'languages', {
+        configurable: true,
+        get: () => langs,
+      });
+    };
+
+    const mountAndReadPressed = async () => {
+      const root = createRoot(container);
+      await act(async () => {
+        root.render(React.createElement(I18nProvider, null, React.createElement(LanguageSwitcher)));
+      });
+      const pressed = [...container.querySelectorAll('button')].map((b) => b.getAttribute('aria-pressed'));
+      await act(async () => {
+        root.unmount();
+      });
+      return pressed;
+    };
+
+    // First visit with Marathi preferred: auto-detects mr without writing to localStorage
+    setLanguages(['mr-IN', 'en-US']);
+    assert.equal(resolveInitialLocale(), 'mr');
+    assert.deepEqual(await mountAndReadPressed(), ['false', 'true', 'false']);
+    assert.equal(window.localStorage.getItem(LOCALE_STORAGE_KEY), null);
+
+    // First visit with Hindi preferred
+    setLanguages(['hi-IN']);
+    assert.equal(resolveInitialLocale(), 'hi');
+    assert.deepEqual(await mountAndReadPressed(), ['false', 'false', 'true']);
+
+    // Unsupported browser locales safely fall back to English
+    setLanguages(['fr-FR', 'de-DE']);
+    assert.equal(resolveInitialLocale(), 'en');
+    assert.deepEqual(await mountAndReadPressed(), ['true', 'false', 'false']);
+
+    // Explicit localStorage choice always overrides browser detection
+    setLanguages(['mr-IN', 'hi-IN']);
+    saveStoredLocale('en');
+    assert.equal(resolveInitialLocale(), 'en');
+    assert.deepEqual(await mountAndReadPressed(), ['true', 'false', 'false']);
+
+    saveStoredLocale('hi');
+    assert.equal(resolveInitialLocale(), 'hi');
+    assert.deepEqual(await mountAndReadPressed(), ['false', 'false', 'true']);
+
+    // Untrusted/invalid localStorage value falls back to browser detection
+    window.localStorage.setItem(LOCALE_STORAGE_KEY, 'fr');
+    setLanguages(['mr-IN']);
+    assert.equal(resolveInitialLocale(), 'mr');
+    setLanguages(['de-DE']);
+    assert.equal(resolveInitialLocale(), 'en');
   });
 });

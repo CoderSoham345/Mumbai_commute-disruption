@@ -4,6 +4,7 @@ import {
   formatIST,
   type NormalizedAdvisory,
 } from "../src/utils/advisories.js";
+import { parseTimestamp } from "../src/utils/time.js";
 
 export interface AdvisoryCache {
   advisories: NormalizedAdvisory[];
@@ -62,19 +63,25 @@ export async function runIngestion(): Promise<AdvisoryCache> {
         throw new Error(`Upstream feed returned HTTP ${res.status}`);
       }
 
-      const raw = (await res.json()) as Partial<NormalizedAdvisory>[];
+      const raw = (await res.json()) as (Partial<NormalizedAdvisory> & { updatedAt?: unknown })[];
       const now = Date.now();
       const normalized: NormalizedAdvisory[] = Array.isArray(raw)
-        ? raw.map((item) => ({
-            id: item.id || `${item.corridor || "central"}|${item.station || "unknown"}|${item.summary || ""}`,
-            corridor: (item.corridor as NormalizedAdvisory["corridor"]) || "central",
-            station: (item.station || "Unknown").trim(),
-            severity: (item.severity as NormalizedAdvisory["severity"]) || "minor",
-            summary: (item.summary || "Service advisory active.").trim(),
-            source: (item.source as NormalizedAdvisory["source"]) || "rail",
-            updatedAtIST: item.updatedAtIST || formatIST(now),
-            updatedAtMs: item.updatedAtMs || now,
-          }))
+        ? raw.map((item) => {
+            const reported =
+              parseTimestamp(item.updatedAtMs) ?? parseTimestamp(item.updatedAt) ?? parseTimestamp(item.updatedAtIST) ?? now;
+            // A future time would outrank every real update in deduplication, so cap it.
+            const updatedAtMs = Math.min(reported, now);
+            return {
+              id: item.id || `${item.corridor || "central"}|${item.station || "unknown"}|${item.summary || ""}`,
+              corridor: (item.corridor as NormalizedAdvisory["corridor"]) || "central",
+              station: (item.station || "Unknown").trim(),
+              severity: (item.severity as NormalizedAdvisory["severity"]) || "minor",
+              summary: (item.summary || "Service advisory active.").trim(),
+              source: (item.source as NormalizedAdvisory["source"]) || "rail",
+              updatedAtIST: formatIST(updatedAtMs),
+              updatedAtMs,
+            };
+          })
         : [];
 
       cache = {

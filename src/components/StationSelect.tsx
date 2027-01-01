@@ -19,8 +19,10 @@ export interface StationSelectProps {
   value: string;
   options: readonly string[];
   onChange: (station: string) => void;
+  label?: string;
   placeholder?: string;
   defaultOpen?: boolean;
+  quickPicks?: readonly string[];
 }
 
 export const StationSelect: React.FC<StationSelectProps> = ({
@@ -28,8 +30,14 @@ export const StationSelect: React.FC<StationSelectProps> = ({
   value,
   options,
   onChange,
+ fix/station-autocomplete-outside-click
+  label,
+  placeholder = 'Select or search station...',
+
   placeholder,
+ main
   defaultOpen = false,
+  quickPicks = [],
 }) => {
   const { t } = useI18n();
   const resolvedPlaceholder = placeholder ?? t('planner.fields.stationPlaceholder');
@@ -37,7 +45,7 @@ export const StationSelect: React.FC<StationSelectProps> = ({
   const [isFiltering, setIsFiltering] = useState<boolean>(false);
   const [query, setQuery] = useState<string>('');
   const [highlightedIndex, setHighlightedIndex] = useState<number>(() =>
-    Math.max(0, options.indexOf(value))
+    quickPicks.some((station) => options.includes(station)) ? 0 : Math.max(0, options.indexOf(value))
   );
 
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -46,7 +54,12 @@ export const StationSelect: React.FC<StationSelectProps> = ({
   const optionRefs = useRef<Array<HTMLLIElement | null>>([]);
   const shouldScrollRef = useRef<boolean>(false);
 
-  const visibleOptions = isFiltering ? filterStationOptions(options, query) : [...options];
+  const frequent = !isFiltering || !query.trim()
+    ? [...new Set(quickPicks)].filter((station) => options.includes(station)).slice(0, 4)
+    : [];
+  const remaining = filterStationOptions(options, isFiltering ? query : '')
+    .filter((station) => !frequent.includes(station));
+  const visibleOptions = [...frequent, ...remaining];
   const displayValue = isOpen && isFiltering ? query : value;
   const hasInputText = displayValue.length > 0;
   const listboxId = `${id}-listbox`;
@@ -62,7 +75,7 @@ export const StationSelect: React.FC<StationSelectProps> = ({
     shouldScrollRef.current = true;
     setIsFiltering(false);
     setQuery('');
-    setHighlightedIndex(selectedIdx >= 0 ? selectedIdx : 0);
+    setHighlightedIndex(quickPicks.some((station) => options.includes(station)) ? 0 : Math.max(0, selectedIdx));
     setIsOpen(true);
   };
 
@@ -135,9 +148,7 @@ export const StationSelect: React.FC<StationSelectProps> = ({
     if (event.key === 'Enter') {
       event.preventDefault();
       const candidate = visibleOptions[highlightedIndex];
-      if (candidate) {
-        commitSelection(candidate);
-      }
+      if (candidate) commitSelection(candidate);
       return;
     }
 
@@ -149,9 +160,7 @@ export const StationSelect: React.FC<StationSelectProps> = ({
       return;
     }
 
-    if (event.key === 'Tab') {
-      closeDropdown();
-    }
+    if (event.key === 'Tab') closeDropdown();
   };
 
   const activeOptionId =
@@ -159,8 +168,47 @@ export const StationSelect: React.FC<StationSelectProps> = ({
       ? `${id}-option-${highlightedIndex}`
       : undefined;
 
+  function renderOption(station: string, index: number, chip = false) {
+    const isHighlighted = index === highlightedIndex;
+    const isSelected = station === value;
+    const matchedAlias = isFiltering ? getMatchedStationAlias(station, query) : null;
+    return (
+      <li
+        key={station}
+        id={`${id}-option-${index}`}
+        ref={(el) => {
+          optionRefs.current[index] = el;
+        }}
+        role="option"
+        aria-selected={isSelected}
+        onMouseDown={(event) => event.preventDefault()}
+        onPointerDown={(event) => event.preventDefault()}
+        onMouseEnter={() => setHighlightedIndex(index)}
+        onClick={() => commitSelection(station)}
+        className={`flex items-center justify-between text-xs cursor-pointer transition-colors ${
+          chip ? 'rounded-full border border-blue-200 px-2 py-1' : 'px-3.5 py-2'
+        } ${
+          isHighlighted
+            ? 'bg-blue-50 text-blue-900 font-semibold'
+            : isSelected
+            ? 'bg-slate-50 text-slate-900 font-semibold'
+            : 'text-slate-700 hover:bg-slate-50'
+        }`}
+      >
+        <span className="truncate">{station}</span>
+        {matchedAlias && (
+          <span className="ml-2 shrink-0 text-[10px] text-slate-400">
+            {t('planner.fields.matchedAlias', { alias: matchedAlias.toUpperCase() })}
+          </span>
+        )}
+        {isSelected && <Check className="w-3.5 h-3.5 text-[#2563EB] shrink-0 ml-2" />}
+      </li>
+    );
+  }
+
   return (
     <div ref={containerRef} className="relative">
+      {label && <label htmlFor={id} className="block text-xs font-semibold text-slate-400 mb-1">{label}</label>}
       <div className="relative flex items-center">
         <input
           ref={inputRef}
@@ -171,6 +219,7 @@ export const StationSelect: React.FC<StationSelectProps> = ({
           aria-expanded={isOpen}
           aria-controls={listboxId}
           aria-activedescendant={activeOptionId}
+          aria-label={label}
           autoComplete="off"
           value={displayValue}
           placeholder={resolvedPlaceholder}
@@ -234,43 +283,17 @@ export const StationSelect: React.FC<StationSelectProps> = ({
               {t('planner.fields.noStationsFound')}
             </li>
           ) : (
-            visibleOptions.map((station, index) => {
-              const isHighlighted = index === highlightedIndex;
-              const isSelected = station === value;
-              const matchedAlias = isFiltering
-                ? getMatchedStationAlias(station, query)
-                : null;
-              return (
-                <li
-                  key={station}
-                  id={`${id}-option-${index}`}
-                  ref={(el) => {
-                    optionRefs.current[index] = el;
-                  }}
-                  role="option"
-                  aria-selected={isSelected}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onPointerDown={(event) => event.preventDefault()}
-                  onMouseEnter={() => setHighlightedIndex(index)}
-                  onClick={() => commitSelection(station)}
-                 className={`flex items-center justify-between px-3.5 py-2 text-xs cursor-pointer transition-colors ${
-  isHighlighted
-    ? 'bg-blue-50 text-blue-900 font-semibold'
-    : isSelected
-    ? 'bg-slate-50 text-slate-900 font-semibold'
-    : 'text-slate-700 hover:bg-slate-50'
-}`}
-                >
-                  <span className="truncate">{station}</span>
-                  {matchedAlias && (
-                    <span className="ml-2 shrink-0 text-[10px] text-slate-400">
-                      {t('planner.fields.matchedAlias', { alias: matchedAlias.toUpperCase() })}
-                    </span>
-                  )}
-                  {isSelected && <Check className="w-3.5 h-3.5 text-[#2563EB] shrink-0 ml-2" />}
+            <>
+              {frequent.length > 0 && (
+                <li role="presentation" className="border-b border-slate-100 px-3 py-2">
+                  <span id={`${id}-frequent`} className="text-xs font-semibold text-slate-600">{t('planner.fields.frequentStations')}</span>
+                  <ul role="group" aria-labelledby={`${id}-frequent`} className="mt-1 flex flex-wrap gap-1.5">
+                    {frequent.map((station, index) => renderOption(station, index, true))}
+                  </ul>
                 </li>
-              );
-            })
+              )}
+              {remaining.map((station, index) => renderOption(station, frequent.length + index))}
+            </>
           )}
         </ul>
       )}

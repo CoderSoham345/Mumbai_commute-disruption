@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Code Social Discord
+    url: https://discord.gg/MSTNyRSPYW
+    about: Ask project or setup questions in our #find-a-project thread.
+  - name: Contributing Guide
+    url: https://github.com/CoderSoham345/Mumbai_commute-disruption/blob/main/CONTRIBUTING.md
+    about: Setup steps, AI usage policy, and WOCS 2026 rules.
