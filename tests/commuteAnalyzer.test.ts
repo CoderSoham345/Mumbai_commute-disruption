@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyzeCommuteClient, analyzeCommuteLocal, calculateFeederBuffer, createDepartureReminderIcs, formatWhatsAppSummary, inferTripDirection, parseClock, normalizeTimeInput, assessBestFeeders } from '../src/services/commuteAnalyzer';
 import { BEST_BUS_ROUTES } from '../src/data/mumbaiTransitData';
+import { getStepFreeAccessGuidance } from '../src/data/stepFreeAccess';
 
 const base = { origin: 'Bhandup', destination: 'CSMT', departure_time: '12:30 PM', buffer_minutes: 30, mode: 'All' as const };
 
@@ -180,6 +181,35 @@ test('does not show railway station access advisories on an unrelated BEST-only 
   });
 
   assert.deepEqual(result.stationAccessAdvisories, []);
+});
+
+test('includes step-free access for origin, destination, and matched transfer stations', () => {
+  const guidance = getStepFreeAccessGuidance('Borivali', 'CSMT');
+  const stations = guidance.map((item) => item.station);
+  const roles = Object.fromEntries(guidance.map((item) => [item.station, item.role]));
+
+  assert.ok(stations.includes('Borivali'));
+  assert.ok(stations.includes('CSMT'));
+  assert.ok(stations.includes('Dadar'));
+  assert.equal(roles['Dadar'], 'Transfer');
+  assert.equal(guidance.find((item) => item.station === 'CSMT')?.status, 'accessible');
+});
+
+test('missing station step-free access is Unknown rather than accessible', () => {
+  const guidance = getStepFreeAccessGuidance('Imaginary Origin', 'Imaginary Destination');
+
+  assert.deepEqual(guidance.map((item) => item.status), ['unknown', 'unknown']);
+  assert.ok(guidance.every((item) => item.note.includes('No verified')));
+});
+
+test('analyzeCommuteLocal includes step-free access without changing route results', () => {
+  const result = analyzeCommuteLocal({
+    ...base,
+    advisories_text: '',
+  });
+
+  assert.ok(result.stepFreeAccess?.some((item) => item.station === 'Bhandup' && item.status === 'unknown'));
+  assert.ok(result.stepFreeAccess?.some((item) => item.station === 'CSMT' && item.status === 'accessible'));
 });
 
 test('every BEST feeder route has a service type and status, with details where required', () => {
