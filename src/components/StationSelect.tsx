@@ -11,6 +11,7 @@ import {
   nextStationHighlightIndex,
   scrollActiveOptionIntoView,
 } from '../utils/stationSelect';
+import { getLocalizedStationName } from '../data/stationNames';
 import { useOutsideClick } from '../hooks/useOutsideClick';
 import { useI18n } from '../i18n/I18nContext';
 
@@ -39,7 +40,7 @@ export const StationSelect: React.FC<StationSelectProps> = ({
   defaultOpen = false,
   quickPicks = [],
 }) => {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const resolvedPlaceholder = placeholder ?? t('planner.fields.stationPlaceholder');
   const [isOpen, setIsOpen] = useState<boolean>(defaultOpen);
   const [isFiltering, setIsFiltering] = useState<boolean>(false);
@@ -54,6 +55,10 @@ export const StationSelect: React.FC<StationSelectProps> = ({
   const optionRefs = useRef<Array<HTMLLIElement | null>>([]);
   const shouldScrollRef = useRef<boolean>(false);
 
+ feat/devanagari-station-search
+  const visibleOptions = isFiltering ? filterStationOptions(options, query) : [...options];
+  const displayValue = isOpen && isFiltering ? query : getLocalizedStationName(value, locale);
+
   const frequent = !isFiltering || !query.trim()
     ? [...new Set(quickPicks)].filter((station) => options.includes(station)).slice(0, 4)
     : [];
@@ -61,6 +66,7 @@ export const StationSelect: React.FC<StationSelectProps> = ({
     .filter((station) => !frequent.includes(station));
   const visibleOptions = [...frequent, ...remaining];
   const displayValue = isOpen && isFiltering ? query : value;
+ main
   const hasInputText = displayValue.length > 0;
   const listboxId = `${id}-listbox`;
 
@@ -129,6 +135,9 @@ export const StationSelect: React.FC<StationSelectProps> = ({
   };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    // Let the input method finish composing the query before handling selection.
+    if (event.nativeEvent.isComposing) return;
+
     if (!isOpen) {
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();
@@ -283,6 +292,43 @@ export const StationSelect: React.FC<StationSelectProps> = ({
               {t('planner.fields.noStationsFound')}
             </li>
           ) : (
+ feat/devanagari-station-search
+            visibleOptions.map((station, index) => {
+              const isHighlighted = index === highlightedIndex;
+              const isSelected = station === value;
+              const label = getLocalizedStationName(station, locale);
+              const matchedAlias = isFiltering
+                ? getMatchedStationAlias(station, query)
+                : null;
+              return (
+                <li
+                  key={station}
+                  id={`${id}-option-${index}`}
+                  ref={(el) => {
+                    optionRefs.current[index] = el;
+                  }}
+                  role="option"
+                  aria-selected={isSelected}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onPointerDown={(event) => event.preventDefault()}
+                  onMouseEnter={() => setHighlightedIndex(index)}
+                  onClick={() => commitSelection(station)}
+                 className={`flex items-center justify-between px-3.5 py-2 text-xs cursor-pointer transition-colors ${
+  isHighlighted
+    ? 'bg-blue-50 text-blue-900 font-semibold'
+    : isSelected
+    ? 'bg-slate-50 text-slate-900 font-semibold'
+    : 'text-slate-700 hover:bg-slate-50'
+}`}
+                >
+                  <span className="truncate">{label}</span>
+                  {matchedAlias && matchedAlias !== label.normalize('NFC') && (
+                    <span className="ml-2 shrink-0 text-[10px] text-slate-400">
+                      {t('planner.fields.matchedAlias', { alias: matchedAlias.toUpperCase() })}
+                    </span>
+                  )}
+                  {isSelected && <Check className="w-3.5 h-3.5 text-[#2563EB] shrink-0 ml-2" />}
+
             <>
               {frequent.length > 0 && (
                 <li role="presentation" className="border-b border-slate-100 px-3 py-2">
@@ -290,6 +336,7 @@ export const StationSelect: React.FC<StationSelectProps> = ({
                   <ul role="group" aria-labelledby={`${id}-frequent`} className="mt-1 flex flex-wrap gap-1.5">
                     {frequent.map((station, index) => renderOption(station, index, true))}
                   </ul>
+ main
                 </li>
               )}
               {remaining.map((station, index) => renderOption(station, frequent.length + index))}
