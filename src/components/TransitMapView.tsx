@@ -72,16 +72,11 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
   const [activeCorridorFilters, setActiveCorridorFilters] = useState<string[]>(['Central', 'Western', 'Harbour', 'Trans-Harbour', 'BEST']);
   const [corridorToast, setCorridorToast] = useState<{ id: number; message: string; enabled: boolean } | null>(null);
   const toastIdRef = useRef(0);
- feat/212-waterlogging-hotspots
   const [showWaterlogging, setShowWaterlogging] = useState(weatherMode === 'heavy_rain');
-  const [selectedHotspotId, setSelectedHotspotId] = useState<string | null>(null);
-
-  const [showWaterlogging, setShowWaterlogging] = useState(true);
   const mapRef = useRef<HTMLDivElement>(null);
   const [openHotspot, setOpenHotspot] = useState<{ id: string; marker: SVGGElement } | null>(null);
   const closeHotspot = useCallback(() => setOpenHotspot(null), []);
   const toggleHotspot = (id: string, marker: SVGGElement) => setOpenHotspot(current => current?.id === id ? null : { id, marker });
- main
   const [activeStationId, setActiveStationId] = useState<string>('Kurla');
   const [hoveredStationId, setHoveredStationId] = useState<string | null>(null);
   const [inspectorOpen, setInspectorOpen] = useState(true);
@@ -261,7 +256,7 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
       setShowWaterlogging(true);
     } else {
       setShowWaterlogging(false);
-      setSelectedHotspotId(null);
+      setOpenHotspot(null);
     }
   }, [weatherMode]);
 
@@ -275,7 +270,7 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
 
   const toggleWaterlogging = () => {
     setShowWaterlogging(prev => {
-      if (prev) setSelectedHotspotId(null);
+      if (prev) setOpenHotspot(null);
       return !prev;
     });
   };
@@ -402,16 +397,6 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
               </div>
             )}
           </div>
-
-          {selectedHotspot && (
-            <div className="absolute top-4 right-4 z-30 w-72 max-w-[calc(100%-2rem)]">
-              <WaterloggingDetails
-                hotspot={selectedHotspot}
-                weatherMode={weatherMode}
-                onClose={() => setSelectedHotspotId(null)}
-              />
-            </div>
-          )}
 
           {/* Hover Tooltip Popover */}
           {hoveredStationNode && hoveredMeta && (

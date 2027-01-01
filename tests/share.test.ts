@@ -67,6 +67,6 @@ test('share panel WhatsApp link carries the whole summary and commute link', () 
     '✅ Recommended window: Leave 20 mins later (09:05 AM)',
     '⚠️ Disruption: Signal & points failure #2, +15 min',
     '',
-    'Open this commute: https://auramumbaicommute.vercel.app/?origin=Bhandup&dest=CSMT&corridor=Central&time=08%3A45+AM',
+    'Open this commute: https://auramumbaicommute.vercel.app/?origin=Bhandup&dest=CSMT&time=08%3A45+AM&weather=normal',
   ].join('\n'));
 });

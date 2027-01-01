@@ -42,14 +42,10 @@ export const WaterloggingLayer: React.FC<{ selectedId: string | null; onSelect: 
           tabIndex={0}
           aria-label={text}
           aria-pressed={selectedId === spot.id}
- feat/212-waterlogging-hotspots
           onClick={(event) => {
             event.stopPropagation();
-            onSelect(spot.id);
+            onSelect(spot.id, event.currentTarget);
           }}
-
-          onClick={event => onSelect(spot.id, event.currentTarget)}
- main
           onKeyDown={event => {
             if (event.key !== 'Enter' && event.key !== ' ') return;
             event.preventDefault();

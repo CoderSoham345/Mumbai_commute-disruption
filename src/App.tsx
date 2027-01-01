@@ -32,15 +32,9 @@ import {
 } from './utils/workbenchReset';
 import { OverviewWorkbench } from './components/OverviewWorkbench';
 import { ErrorBoundary } from './components/ErrorBoundary';
- feat/207-pwa-install
 import { InstallBanner } from './components/InstallBanner';
-
- feat/131-smart-shift-suggestion
 import { UndoToast } from './components/UndoToast';
-
- main
 import { I18nProvider, useI18n } from './i18n/I18nContext';
- main
 
 // Secondary tabs load on first visit; the Route Workbench stays in the main bundle.
 const TransitMapView = lazy(() => import('./components/TransitMapView').then((m) => ({ default: m.TransitMapView })));
@@ -75,14 +69,9 @@ function AppShell() {
   const lastAnalyzedRoute = useRef([initialRoute.origin, initialRoute.destination]);
   const [announcement, setAnnouncement] = useState('');
   const [travelTime, setTravelTime] = useState(initialRoute.travelTime);
- feat/url-state-sync-share-button
   const [weatherMode, setWeatherMode] = useState<WeatherMode>(initialRoute.weatherMode);
   useRouteQuerySync(origin, destination, travelTime, weatherMode);
-
-  useRouteQuerySync(origin, destination, travelTime);
   useDocumentMeta(origin, destination, travelTime);
-  const [weatherMode, setWeatherMode] = useState<WeatherMode>('normal');
- main
   const latestRequest = useRef(0);
   const shouldScrollResultsRef = useRef(false);
   const [resultsFocusTrigger, setResultsFocusTrigger] = useState(0);
@@ -294,7 +283,6 @@ function AppShell() {
     setAnnouncement(t('app.announcements.staleAdvisoriesCleared'));
   };
 
- feat/131-smart-shift-suggestion
   const handleResetWorkbench = () => {
     const previousState: PlannerSnapshot = {
       origin,
@@ -337,7 +325,6 @@ function AppShell() {
       <div className="h-64 rounded-2xl bg-white/10" />
     </div>
   );
- main
 
   return (
       <div className="min-h-screen bg-[#0b0f19] text-slate-100 antialiased font-sans pb-24 selection:bg-indigo-500 selection:text-white print:min-h-0 print:bg-white print:text-slate-900 print:pb-0">

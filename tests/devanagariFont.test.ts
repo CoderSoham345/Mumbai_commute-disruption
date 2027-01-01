@@ -97,7 +97,7 @@ test('I18nProvider synchronizes document.documentElement.lang across en, mr, and
 
     try {
       await act(async () => {
-        root.render(React.createElement(I18nProvider, { initialLocale: 'mr' }, React.createElement(LocaleControls)));
+        root.render(React.createElement(I18nProvider, { initialLocale: 'mr', children: React.createElement(LocaleControls) }));
       });
       assert.equal(window.document.documentElement.lang, 'mr');
 
