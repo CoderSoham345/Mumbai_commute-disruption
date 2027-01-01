@@ -17,9 +17,28 @@ test('Alt+1 through Alt+4 navigate to matching workspace tabs', () => {
 test('Alt+S swaps stations and modifier variants do not trigger shortcuts', () => {
   assert.deepEqual(workspaceShortcut(keyEvent('S')), { type: 'swap' });
   for (const change of [
-    { altKey: false }, { ctrlKey: true }, { metaKey: true },
+    { ctrlKey: true }, { metaKey: true },
     { shiftKey: true }, { repeat: true },
   ]) assert.equal(workspaceShortcut(keyEvent('s', change)), null);
+});
+
+test('single keys navigate all five tabs and control the workbench', () => {
+  for (let view = 1; view <= 5; view++) {
+    assert.deepEqual(workspaceShortcut(keyEvent(String(view), { altKey: false })), { type: 'view', view });
+  }
+  for (const [key, type] of Object.entries({ '/': 'search', s: 'swap', S: 'swap', w: 'weather', W: 'weather', '?': 'help' })) {
+    assert.deepEqual(workspaceShortcut(keyEvent(key, { altKey: false })), { type });
+  }
+  assert.deepEqual(workspaceShortcut(keyEvent('?', { altKey: false, shiftKey: true })), { type: 'help' });
+});
+
+test('single keys ignore shortcuts handled elsewhere, composition, repeats and modifiers', () => {
+  for (const key of ['1', '5', '/', 's', 'w', '?']) {
+    for (const flag of ['ctrlKey', 'metaKey', 'repeat', 'isComposing', 'defaultPrevented']) {
+      assert.equal(workspaceShortcut(keyEvent(key, { altKey: false, [flag]: true })), null);
+    }
+  }
+  for (const key of ['/', 'w', '?']) assert.equal(workspaceShortcut(keyEvent(key)), null);
 });
 
 test('shortcuts do not interfere with text inputs or editable content', () => {
@@ -30,6 +49,9 @@ test('shortcuts do not interfere with text inputs or editable content', () => {
   ];
   for (const target of targets) {
     assert.equal(isEditingTarget(target as unknown as EventTarget), true);
+    for (const key of ['1', '5', '/', 's', 'w', '?']) {
+      assert.equal(workspaceShortcut(keyEvent(key, { altKey: false, target })), null);
+    }
     assert.equal(workspaceShortcut(keyEvent('s', { target }) as Parameters<typeof workspaceShortcut>[0]), null);
     assert.equal(workspaceShortcut(keyEvent('1', { target }) as Parameters<typeof workspaceShortcut>[0]), null);
   }

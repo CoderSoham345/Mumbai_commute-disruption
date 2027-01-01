@@ -1,4 +1,10 @@
 {
+  "shortcuts": {
+    "title": "Keyboard shortcuts",
+    "search": "Focus station search",
+    "weather": "Cycle weather mode",
+    "close": "Close shortcuts"
+  },
   "app": {
     "loadingView": "Loading view…",
     "copyDebugState": "Copy Debug State",
