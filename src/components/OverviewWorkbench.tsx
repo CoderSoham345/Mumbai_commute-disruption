@@ -23,6 +23,7 @@ import { getWaterloggingHubInfo } from '../services/waterloggingRisk';
 import { TripPlannerPanel } from './TripPlannerPanel';
 import { AdvisoryList } from './AdvisoryList';
 import { ParserDiagnostics } from './ParserDiagnostics';
+import { EMPTY_ADVISORY_SAMPLES } from '../utils/emptyAdvisorySamples';
  feat/219-Persistence-in-Sidebar
 
 import { StepFreeAccessPanel } from './StepFreeAccessPanel';
@@ -398,6 +399,24 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
             onChange={(e) => setRawAdvisoriesText(e.target.value)}
             className="w-full bg-[#0b0f19] border border-slate-800 rounded-xl p-3 text-xs font-mono text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 leading-relaxed shadow-inner"
           />
+
+          {!rawAdvisoriesText.trim() && (
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Quick-start sample advisories">
+              {EMPTY_ADVISORY_SAMPLES.map((sample) => (
+                <button
+                  key={sample.id}
+                  type="button"
+                  onClick={() => {
+                    setRawAdvisoriesText(sample.text);
+                    onAnalyze();
+                  }}
+                  className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700/80 transition-colors cursor-pointer"
+                >
+                  {sample.label}
+                </button>
+              ))}
+            </div>
+          )}
 
           <ParserDiagnostics text={rawAdvisoriesText} />
 
