@@ -169,3 +169,23 @@ export function deleteCustomPreset(id: string): CommutePreset[] {
   writeCustomPresets(filtered);
   return loadAllPresets();
 }
+
+/** Persists the order of saved trips; unknown ids are ignored and unlisted trips keep their relative order. */
+export function reorderSavedTrips(orderedIds: string[]): CommutePreset[] {
+  const existing = loadSavedTrips();
+  const byId = new Map(existing.map(preset => [preset.id, preset]));
+  const reordered: CommutePreset[] = [];
+  const seen = new Set<string>();
+  for (const id of orderedIds) {
+    const preset = byId.get(id);
+    if (preset && !seen.has(id)) {
+      seen.add(id);
+      reordered.push(preset);
+    }
+  }
+  for (const preset of existing) {
+    if (!seen.has(preset.id)) reordered.push(preset);
+  }
+  writeCustomPresets(reordered);
+  return loadAllPresets();
+}

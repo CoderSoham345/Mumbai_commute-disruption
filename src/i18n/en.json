@@ -78,7 +78,10 @@
       "presetPlaceholder": "Preset name...",
       "save": "Save",
       "cancel": "Cancel",
-      "deletePresetAria": "Delete preset {{label}}"
+      "deletePresetAria": "Delete preset {{label}}",
+      "moveLeftAria": "Move {{label}} left",
+      "moveRightAria": "Move {{label}} right",
+      "moveAnnouncement": "Moved {{label}} to position {{position}} of {{total}}"
     },
     "weather": {
       "title": "Monsoon / Weather Mode",

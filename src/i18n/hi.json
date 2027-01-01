@@ -78,7 +78,10 @@
       "presetPlaceholder": "प्रीसेट नाम...",
       "save": "सहेजें",
       "cancel": "रद्द करें",
-      "deletePresetAria": "प्रीसेट {{label}} हटाएं"
+      "deletePresetAria": "प्रीसेट {{label}} हटाएं",
+      "moveLeftAria": "{{label}} को बाएँ ले जाएँ",
+      "moveRightAria": "{{label}} को दाएँ ले जाएँ",
+      "moveAnnouncement": "{{label}} को {{total}} में से स्थान {{position}} पर ले जाया गया"
     },
     "weather": {
       "title": "मानसून / मौसम मोड",
