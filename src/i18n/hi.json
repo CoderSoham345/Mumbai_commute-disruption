@@ -90,7 +90,10 @@
       "lightRain": "हल्की बारिश",
       "heavyRain": "भारी बारिश",
       "waterloggingHub": "{{station}}: जलभराव केंद्र",
-      "waterloggingHubWithBuffer": "{{station}}: जलभराव केंद्र (+{{mins}} मि)"
+      "waterloggingHubWithBuffer": "{{station}}: जलभराव केंद्र (+{{mins}} मि)",
+      "monsoonNudge": "मानसून का मौसम सक्रिय है — भारी बारिश मोड पर स्विच करें?",
+      "switchToHeavyAria": "मौसम मोड को भारी बारिश पर बदलें",
+      "dismissNudgeAria": "इस सत्र के लिए मानसून सुझाव बंद करें"
     },
     "advisory": {
       "matched": "आपकी यात्रा से जुड़ी सूचनाएँ",

@@ -26,6 +26,10 @@ import { KeyboardShortcuts } from './components/KeyboardShortcuts';
 import { routeStatus } from './utils/routeStatus';
 import { areSameStation } from './utils/stationSelect';
 import {
+  loadMonsoonNudgeDismissed,
+  saveMonsoonNudgeDismissed,
+} from './utils/monsoonNudge';
+import {
   createDefaultPlannerSnapshot,
   PlannerSnapshot,
   UNDO_TOAST_DURATION_MS,
@@ -97,6 +101,7 @@ function AppShell() {
   const advisoryTimeline = useAdvisoryTimeline(debouncedAdvisoriesText);
   const [selectedTimeShift, setSelectedTimeShift] = useState<TimeShiftOption | null>(null);
   const [selectedTrip, setSelectedTrip] = useState<ScheduleRow | null>(null);
+  const [monsoonNudgeDismissed, setMonsoonNudgeDismissed] = useState(loadMonsoonNudgeDismissed);
   const [plannerStepRequest, setPlannerStepRequest] = useState<{ step: number; nonce: number } | null>(null);
   const plannerStepNonceRef = useRef(0);
   const [undoSnapshot, setUndoSnapshot] = useState<PlannerSnapshot | null>(null);
@@ -433,6 +438,11 @@ function AppShell() {
               resultsFocusTrigger={resultsFocusTrigger}
               weatherMode={weatherMode}
               setWeatherMode={setWeatherMode}
+              monsoonNudgeDismissed={monsoonNudgeDismissed}
+              onDismissMonsoonNudge={() => {
+                saveMonsoonNudgeDismissed();
+                setMonsoonNudgeDismissed(true);
+              }}
               onResetWorkbench={handleResetWorkbench}
               onJumpView={(v) => setActiveView(v)}
               selectedTrip={selectedTrip}

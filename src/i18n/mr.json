@@ -90,7 +90,10 @@
       "lightRain": "हलका पाऊस",
       "heavyRain": "मुसळधार पाऊस",
       "waterloggingHub": "{{station}}: पाणी साचणारे केंद्र",
-      "waterloggingHubWithBuffer": "{{station}}: पाणी साचणारे केंद्र (+{{mins}} मि)"
+      "waterloggingHubWithBuffer": "{{station}}: पाणी साचणारे केंद्र (+{{mins}} मि)",
+      "monsoonNudge": "पावसाळा सुरू आहे — मुसळधार पाऊस मोडवर बदलायचे का?",
+      "switchToHeavyAria": "हवामान मोड मुसळधार पावसावर बदला",
+      "dismissNudgeAria": "या सत्रासाठी पावसाळी सूचना बंद करा"
     },
     "advisory": {
       "matched": "तुमच्या प्रवासाशी संबंधित सूचना",

@@ -90,7 +90,10 @@
       "lightRain": "Light Rain",
       "heavyRain": "Heavy Rain",
       "waterloggingHub": "{{station}}: Waterlogging Hub",
-      "waterloggingHubWithBuffer": "{{station}}: Waterlogging Hub (+{{mins}}m)"
+      "waterloggingHubWithBuffer": "{{station}}: Waterlogging Hub (+{{mins}}m)",
+      "monsoonNudge": "Monsoon season active — switch to Heavy Rain mode?",
+      "switchToHeavyAria": "Switch weather mode to Heavy Rain",
+      "dismissNudgeAria": "Dismiss monsoon suggestion for this session"
     },
     "advisory": {
       "matched": "Alerts for your trip",
