@@ -3,14 +3,15 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useCallback, useState, useRef, useEffect } from 'react';
+import React, { useCallback, useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { SCHEMATIC_NODES, CORRIDOR_LINES, CORRIDOR_STATIONS } from '../data/mumbaiTransitData';
-import { MapSegmentAlert, TimeShiftOption, WeatherMode } from '../types/commute';
+import { MapSegmentAlert, ScheduleRow, TimeShiftOption, WeatherMode } from '../types/commute';
 import { WaterloggingDetails, WaterloggingLayer, WaterloggingLegend } from './WaterloggingLayer';
 import { MapPopover } from './MapPopover';
 import { usableHotspots } from '../data/waterloggingHotspots';
 import { copyTextToClipboard } from '../utils/clipboard';
 import { clampMapScale, zoomMapAtPoint } from '../utils/mapTransform';
+import { nextStationTime, stationMapAlerts } from '../utils/stationTooltip';
 import { MapPin, ArrowRight, ShieldAlert, X, Train, Clock, AlertTriangle, Layers, Info, Check, ZoomIn, ZoomOut, RotateCcw, Bus } from 'lucide-react';
 
 interface TransitMapViewProps {
@@ -20,6 +21,8 @@ interface TransitMapViewProps {
   setDestination: (s: string) => void;
   mapAlerts: MapSegmentAlert[];
   timeShifts: TimeShiftOption[];
+  schedules?: ScheduleRow[];
+  referenceTime?: string;
   weatherMode?: WeatherMode;
 }
 
@@ -47,7 +50,7 @@ const STATION_META: Record<string, { fullName: string; lines: string[]; waterlog
   Kalyan: { fullName: 'Kalyan Junction', lines: ['Central'], waterlogRisk: 'Moderate' },
   Churchgate: { fullName: 'Churchgate', lines: ['Western'], waterlogRisk: 'Low' },
   'Mumbai Central': { fullName: 'Mumbai Central', lines: ['Western'], waterlogRisk: 'Low' },
-  Bbandra: { fullName: 'Bandra (W)', lines: ['Western'], waterlogRisk: 'Moderate' },
+  Bandra: { fullName: 'Bandra (W)', lines: ['Western'], waterlogRisk: 'Moderate' },
   Andheri: { fullName: 'Andheri', lines: ['Western'], waterlogRisk: 'High' },
   Borivali: { fullName: 'Borivali', lines: ['Western'], waterlogRisk: 'Low' },
   Virar: { fullName: 'Virar', lines: ['Western'], waterlogRisk: 'Moderate' },
@@ -65,6 +68,8 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
   destination,
   setDestination,
   mapAlerts,
+  schedules,
+  referenceTime,
   weatherMode = 'normal',
 }) => {
   const [mapModeFilter, setMapModeFilter] = useState<'All' | 'Railway' | 'BEST'>('All');
@@ -85,6 +90,7 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const mapViewportRef = useRef<HTMLDivElement>(null);
+  const tooltipRef = useRef<HTMLDivElement>(null);
   const transformRef = useRef({ scale: 1, pan: { x: 0, y: 0 } });
   const activePointers = useRef(new Map<number, { x: number; y: number }>());
   const gesture = useRef<
@@ -100,7 +106,58 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
   const activeStationNode = SCHEMATIC_NODES.find(n => n.id.toLowerCase() === activeStationId.toLowerCase() || n.name.toLowerCase() === activeStationId.toLowerCase()) || SCHEMATIC_NODES[0];
   const activeMeta = STATION_META[activeStationNode.name] || { fullName: activeStationNode.name, lines: activeStationNode.corridors, waterlogRisk: 'Low' };
   const hoveredStationNode = hoveredStationId ? SCHEMATIC_NODES.find(n => n.id.toLowerCase() === hoveredStationId.toLowerCase() || n.name.toLowerCase() === hoveredStationId.toLowerCase()) : null;
-  const hoveredMeta = hoveredStationNode ? (STATION_META[hoveredStationNode.name] || { fullName: hoveredStationNode.name, lines: hoveredStationNode.corridors, waterlogRisk: 'Low' }) : null;
+  const hoveredMeta = hoveredStationNode ? STATION_META[hoveredStationNode.name] : null;
+  const hoveredAlerts = hoveredStationNode ? stationMapAlerts(hoveredStationNode, mapAlerts) : [];
+  const hoveredEstimate = hoveredStationNode && schedules && referenceTime
+    ? nextStationTime(hoveredStationNode, origin, destination, referenceTime, schedules)
+    : null;
+
+  useLayoutEffect(() => {
+    const panel = mapRef.current;
+    const tooltip = tooltipRef.current;
+    if (!panel || !tooltip || !hoveredStationNode) return;
+    const marker = Array.from(panel.querySelectorAll('[data-station-marker]'))
+      .find(node => node.getAttribute('data-station-marker') === hoveredStationNode.id);
+    if (!marker) return;
+
+    const position = () => {
+      const map = panel.getBoundingClientRect();
+      const anchor = marker.getBoundingClientRect();
+      const x = map.left + panel.clientLeft;
+      const y = map.top + panel.clientTop;
+      const pad = 12;
+      // Fit inside both the map card and its visible portion when the page
+      // is scrolled. Keep an inset and allow wrapping on narrow screens.
+      const left = Math.max(pad, pad - x);
+      const right = Math.min(panel.clientWidth - pad, document.documentElement.clientWidth - x - pad);
+      const top = Math.max(pad, pad - y);
+      const bottom = Math.min(panel.clientHeight - pad, document.documentElement.clientHeight - y - pad);
+      const widthLimit = Math.max(0, right - left);
+      tooltip.style.maxWidth = `${widthLimit}px`;
+      const width = tooltip.offsetWidth;
+      const height = tooltip.offsetHeight;
+      const besideRight = anchor.right - x + 8;
+      const besideLeft = anchor.left - x - width - 8;
+      const suggestedX = besideRight + width <= right ? besideRight : besideLeft;
+      const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
+      const fittedX = right - left >= width
+        ? clamp(suggestedX, left, right - width)
+        : clamp(suggestedX, pad, panel.clientWidth - width - pad);
+      const suggestedY = anchor.top - y;
+      const fittedY = bottom - top >= height
+        ? clamp(suggestedY, top, bottom - height)
+        : clamp(suggestedY, pad, panel.clientHeight - height - pad);
+      tooltip.style.left = `${fittedX}px`;
+      tooltip.style.top = `${fittedY}px`;
+    };
+    position();
+    window.addEventListener('resize', position);
+    window.addEventListener('scroll', position, true);
+    return () => {
+      window.removeEventListener('resize', position);
+      window.removeEventListener('scroll', position, true);
+    };
+  }, [hoveredStationNode, schedules, referenceTime, origin, destination, mapAlerts, scale, pan]);
 
   const updateMapTransform = (nextScale: number, nextPan: { x: number; y: number }) => {
     transformRef.current = { scale: nextScale, pan: nextPan };
@@ -339,16 +396,25 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
           </div>
 
           {/* Hover Tooltip Popover */}
-          {hoveredStationNode && hoveredMeta && (
-            <div className="absolute top-6 left-6 z-30 bg-[#111827]/95 backdrop-blur-2xl p-3.5 rounded-2xl border border-indigo-500/40 shadow-2xl w-64 pointer-events-none space-y-1.5 text-slate-100 animate-fadeIn">
-              <div className="flex items-center justify-between">
+          {hoveredStationNode && (
+            <div ref={tooltipRef} role="tooltip" className="absolute top-4 left-4 z-30 box-border bg-[#111827]/95 backdrop-blur-2xl p-3.5 rounded-2xl border border-indigo-500/40 shadow-2xl w-64 max-w-[calc(100%-2rem)] pointer-events-none space-y-1.5 text-slate-100 animate-fadeIn [overflow-wrap:anywhere]">
+              <div className="flex flex-wrap items-center justify-between gap-1">
                 <h5 className="text-sm font-bold text-white">{hoveredStationNode.name}</h5>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-indigo-950 text-indigo-300">{hoveredMeta.lines[0]}</span>
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-indigo-950 text-indigo-300">{hoveredStationNode.corridors.join(' / ')}</span>
               </div>
-              <p className="text-[11px] text-slate-300">{hoveredMeta.fullName}</p>
-              <div className="flex items-center justify-between text-[10px] pt-1 border-t border-slate-800 text-slate-400">
-                <span>Crowd est.: <strong className="text-emerald-400">Moderate (42%)</strong></span>
-                <span>Waterlog: <strong className="text-amber-400">{hoveredMeta.waterlogRisk}</strong></span>
+              {hoveredMeta && <p className="text-[11px] text-slate-300">{hoveredMeta.fullName}</p>}
+              <div className="space-y-1 text-[11px] pt-1 border-t border-slate-800 text-slate-300">
+                <p>Next planned station time: <strong className="text-white">
+                  {hoveredEstimate ? `${hoveredEstimate.kind} ${hoveredEstimate.time} IST${hoveredEstimate.nextDay ? ' (+1 day)' : ''}` : 'Unavailable for this trip'}
+                </strong></p>
+                {hoveredEstimate && <p className="text-slate-400 truncate">{hoveredEstimate.service} · Schedule estimate, not live</p>}
+                <p>Crowd estimate: <strong className="text-emerald-300">{hoveredEstimate?.crowd?.label ?? 'Unavailable'}</strong> (heuristic, not live)</p>
+                <p>Waterlogging risk: <strong className="text-amber-300">{hoveredMeta?.waterlogRisk ?? 'Unavailable'}</strong></p>
+                <p>Advisory: <strong className="text-amber-300">
+                  {hoveredAlerts.length ? hoveredAlerts.slice(0, 2).map(alert => `${alert.corridor}: ${alert.severity}`).join('; ')
+                    : schedules ? 'No matching advisory for this trip' : 'Trip analysis unavailable'}
+                  {hoveredAlerts.length > 2 && ` (+${hoveredAlerts.length - 2} more)`}
+                </strong></p>
               </div>
             </div>
           )}
@@ -418,6 +484,7 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
                 return (
                   <g
                     key={node.id}
+                    data-station-marker={node.id}
                     onClick={(e) => {
                       e.stopPropagation();
                       if (suppressStationClick.current) {
@@ -440,7 +507,7 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
                       fill={isOrig ? '#a855f7' : isDest ? '#22d3ee' : isSelected ? '#fbbf24' : '#3b82f6'}
                       stroke="#ffffff"
                       strokeWidth="2.5"
-                      className="transition-transform group-hover:scale-125"
+                      className="origin-center [transform-box:fill-box] transition-transform group-hover:scale-125"
                     />
                     {/* Dark Text-Halo Pill Background for Station Labels */}
                     <g transform={`translate(${node.x}, ${node.y - 16})`}>
