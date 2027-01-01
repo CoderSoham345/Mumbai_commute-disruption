@@ -1,4 +1,3 @@
- fix/52-deduplicate-incidents
 import { CORRIDOR_STATIONS } from '../data/mumbaiTransitData.js';
 
 const normalize = (text: string) => text.trim().toLowerCase().replace(/\s+/g, ' ');
@@ -27,20 +26,96 @@ function incidentKey(item: Incident): string {
   return JSON.stringify([located ? '' : item.corridor, summary, normalize(window)]);
 }
 
-// Call after route filtering so a duplicate from another line cannot hide a relevant report.
+const TIME = /\b(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)\b|\b(\d{1,2}):(\d{2})\b/g;
+const toWords = (text: string) => text.replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
+const stationWords = [...new Set(stations.map(toWords))].sort((a, b) => b.length - a.length);
+const STATION = new RegExp(`(?<![^ ])(?:${stationWords.join('|')})(?![^ ])`, 'g');
+
+// Words that change what a notice says, even when everything else is the same.
+const DECISIVE = /^(?:no|not|up|down|dn|fast|slow|over|end|ended|ends|today|tomorrow|tonight|(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|(?:toward|cancel|lift|restor|resol|clear|resum|normal|complet|extend|postpon|resched|revis|partial)[a-z]*)$/;
+// Chat and announcement filler.
+const FILLER = new Set(('a an the is are was be been will at on in of for to from and between near due station stn line railway '
+  + 'attention alert update important notice advisory please pls plz note kindly commuters passengers all guys fyi '
+  + 'forwarded fwd fw forward share reported take place').split(' '));
+
+interface Fingerprint {
+  /** Details that must match exactly for two notices to be the same. */
+  facts: string;
+  words: Set<string>;
+  /** Names both a place and a time window, so small wording differences are safe to ignore. */
+  specific: boolean;
+}
+
+function fingerprint(item: Incident): Fingerprint {
+  const times = new Set<number>();
+  const takeTimes = (text: string) => text.replace(TIME, (_match, h12, m12, half, h24, m24) => {
+    times.add(half ? (Number(h12) % 12 + (half === 'pm' ? 12 : 0)) * 60 + Number(m12 ?? 0) : Number(h24) * 60 + Number(m24));
+    return ' ';
+  });
+  const window = typeof item.timeWindow === 'string'
+    ? item.timeWindow : `${item.timeWindow.start} - ${item.timeWindow.end}`;
+  const windowLabel = toWords(takeTimes(normalize(window))).replace(/\bto\b/, '').trim();
+
+  const places: string[] = [];
+  const text = toWords(takeTimes(normalize(item.rawText ?? item.summary).replace(feedPrefix, '')))
+    .replace(STATION, name => { if (!places.includes(name)) places.push(name); return ' '; })
+    .replace(/\bmegablock/g, 'mega block');
+
+  const decisive = new Set<string>();
+  const words = new Set<string>();
+  for (const word of text.split(/\s+/)) {
+    if (!word || FILLER.has(word)) continue;
+    const stem = word.length > 4 ? word.replace(/(?:ed|ing|s)$/, '').replace(/ll$/, 'l') : word;
+    if (/\d/.test(word) || DECISIVE.test(word)) decisive.add(stem);
+    else words.add(stem);
+  }
+  return {
+    facts: JSON.stringify([item.corridor, windowLabel, places, [...times].sort((a, b) => a - b), [...decisive].sort()]),
+    words,
+    specific: places.length > 0 && times.size > 1,
+  };
+}
+
+const MIN_SIMILARITY = 0.6;
+
+function sameWording(a: Fingerprint, b: Fingerprint): boolean {
+  const shared = [...a.words].filter(word => b.words.has(word)).length;
+  const total = a.words.size + b.words.size;
+  // A vague notice could be about anything, so only the same words count as a repeat.
+  if (!a.specific || !b.specific) return shared * 2 === total;
+  return total === 0 || (2 * shared) / total >= MIN_SIMILARITY;
+}
+
+/**
+ * Collapses repeated notices about one incident, including lightly reworded copies.
+ * Call after route filtering so a duplicate from another line cannot hide a relevant report.
+ */
 export function uniqueIncidents<T extends Incident>(reports: T[]): T[] {
-  const unique = new Map<string, T>();
+  const unique: T[] = [];
+  const byKey = new Map<string, number>();
+  const byFacts = new Map<string, { index: number; print: Fingerprint }[]>();
   const rank: Record<string, number> = { LOW: 1, MEDIUM: 2, HIGH: 3 };
   for (const report of reports) {
     const key = incidentKey(report);
-    const previous = unique.get(key);
-    if (!previous || rank[report.severity] > rank[previous.severity]) {
-      unique.set(key, report);
+    let index = byKey.get(key);
+    // An incident ID is authoritative, so wording never overrides it.
+    if (index === undefined && !report.incidentId?.trim()) {
+      const print = fingerprint(report);
+      const candidates = byFacts.get(print.facts) ?? [];
+      index = candidates.find(candidate => sameWording(candidate.print, print))?.index;
+      if (index === undefined) byFacts.set(print.facts, [...candidates, { index: unique.length, print }]);
     }
+    if (index === undefined) {
+      index = unique.push(report) - 1;
+    } else if (rank[report.severity] > rank[unique[index].severity]) {
+      unique[index] = report;
+    }
+    byKey.set(key, index);
   }
-  return [...unique.values()];
+  return unique;
+}
 
-﻿export type SeverityLevel = "normal" | "minor" | "major" | "critical";
+export type SeverityLevel = "normal" | "minor" | "major" | "critical";
 export type Corridor = "central" | "western" | "harbour" | "trans-harbour" | "best";
 
 export interface NormalizedAdvisory {
@@ -99,5 +174,4 @@ export function deduplicateAdvisories(items: NormalizedAdvisory[]): NormalizedAd
     }
   }
   return Array.from(seen.values());
- main
 }

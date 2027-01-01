@@ -214,6 +214,8 @@ export interface AnalysisResult {
 verdict: VerdictLevel;
   estimatedDelay: string;
   matchedCount: number;
+  /** Repeated notices folded into matchedAlerts. Absent from older backend responses. */
+  duplicatesMerged?: number;
   filteredCount: number;
   explanation: string;
   alternativeAction: string;

@@ -6,6 +6,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { AnalysisResult, CorridorType, MatchedAdvisory, SeverityType, TimeShiftOption } from '../types/commute';
+import { MergedNoticesNote } from './MergedNoticesNote';
 import { BestFeederStatusPanel, ShareCalendarExport } from './SimulatorVerdictPanel';
 import { COPY_ERROR_MESSAGE, copyTextToClipboard } from '../utils/clipboard';
 import { formatDiffSummary, getRouteOptionDelta, getScheduleDelta } from '../utils/diffSummary';
@@ -196,6 +197,8 @@ export const DiffSimulatorView: React.FC<DiffSimulatorViewProps> = ({
               })}
             </div>
           </div>
+
+          <MergedNoticesNote count={analysisResult.duplicatesMerged} />
 
           {matchedAlerts.length === 0 ? (
             <p role="status" aria-live="polite" aria-atomic="true" className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-center text-xs font-semibold text-slate-600">
