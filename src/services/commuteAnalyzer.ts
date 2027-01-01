@@ -1,8 +1,10 @@
-import type { AnalysisResult, ScheduleRow, CommuteModeFilter, SeverityType, CorridorType, StationAccessAdvisory, BestBusRoute, FeederAssessment, TrackType, DirectionType, WeatherMode } from '../types/commute';
+import type { AnalysisResult, AnalyzeApiError, ScheduleRow, CommuteModeFilter, SeverityType, CorridorType, StationAccessAdvisory, BestBusRoute, FeederAssessment, TrackType, DirectionType, WeatherMode } from '../types/commute';
 import { formatCount } from '../utils/formatCount';
 import { assessWaterloggingRisk, monsoonDelayMins, normalizeWeatherMode, type WaterloggingAssessment } from './waterloggingRisk';
 import type { WaterloggingHotspot } from '../data/waterloggingHotspots';
 import { BEST_BUS_ROUTES, CORRIDOR_STATIONS, SUNDAY_MEGA_BLOCK_PACK, WEEKDAY_PEAK_PACK } from '../data/mumbaiTransitData';
+
+import { uniqueIncidents } from '../utils/advisories.js';
 
 export { CORRIDOR_STATIONS, SUNDAY_MEGA_BLOCK_PACK, WEEKDAY_PEAK_PACK };
 export const QUICK_PRESETS = [
@@ -29,7 +31,7 @@ export function overlapsTravelWindow(departure: number, buffer: number, start: n
     departure + buffer >= start + offset && departure - buffer < finish + offset
   );
 }
-const formatClock = (minutes: number) => {
+export const formatClock = (minutes: number) => {
   const n = ((minutes % 1440) + 1440) % 1440;
   const h = Math.floor(n / 60);
   return `${String(h % 12 || 12).padStart(2, '0')}:${String(n % 60).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
@@ -301,7 +303,7 @@ export function analyzeCommuteLocal(request: AnalyzeInput): AnalysisResult {
   const raw = request.advisories_text?.trim() || SUNDAY_MEGA_BLOCK_PACK;
   const trackPref = request.trackPreference ?? 'ALL';
   const chunks = raw.split(/\n\s*\n|\n?---\n?/).map(s => s.trim()).filter(Boolean);
-  const matchedAlerts: AnalysisResult['matchedAlerts'] = [];
+  const relevant: AnalysisResult['matchedAlerts'] = [];
   const filteredAlerts: AnalysisResult['filteredAlerts'] = [];
   const originCorridors = stationCorridors.get(request.origin.toLowerCase()) ?? [];
   const destinationCorridors = stationCorridors.get(request.destination.toLowerCase()) ?? [];
@@ -337,8 +339,9 @@ export function analyzeCommuteLocal(request: AnalyzeInput): AnalysisResult {
       }
     }
     if (reason) filteredAlerts.push({ ...item, ignoreReason: reason });
-    else matchedAlerts.push({ ...item, isRelevant: true, matchReason: `${corridor} corridor and travel window match ${request.origin} → ${request.destination}` });
+    else relevant.push({ ...item, isRelevant: true, matchReason: `${corridor} corridor and travel window match ${request.origin} → ${request.destination}` });
   }
+  const matchedAlerts = uniqueIncidents(relevant);
   const impacted = matchedAlerts.length > 0;
   const weatherMode = normalizeWeatherMode(request.weather_mode, request.rain_mode);
   const risk = weatherMode !== 'normal'
@@ -382,23 +385,134 @@ export function analyzeCommuteLocal(request: AnalyzeInput): AnalysisResult {
   return risk ? applyMonsoonRisk(result, request, dep, impacted, risk, weatherMode) : result;
 }
 
+function extractSafeErrorDetail(bodyText?: string): string | null {
+  if (!bodyText) return null;
+  try {
+    const parsed = JSON.parse(bodyText);
+    if (!parsed || typeof parsed !== 'object') return null;
+    const raw = typeof (parsed as Record<string, unknown>).error === 'string'
+      ? (parsed as Record<string, unknown>).error as string
+      : typeof (parsed as Record<string, unknown>).message === 'string'
+        ? (parsed as Record<string, unknown>).message as string
+        : '';
+    const detail = raw.trim();
+    if (!detail || detail.length > 160 || detail.startsWith('{') || detail.startsWith('[')) return null;
+    return detail;
+  } catch {
+    return null;
+  }
+}
+
+export function mapAnalyzeHttpError(status: number, bodyText?: string): AnalyzeApiError {
+  if (status === 400) {
+    const detail = extractSafeErrorDetail(bodyText);
+    return {
+      status,
+      kind: 'validation',
+      message: detail ?? 'Invalid commute input — check your stations, time, and advisories, then try again.',
+      retryable: false,
+    };
+  }
+  if (status === 429) {
+    return {
+      status,
+      kind: 'rate-limit',
+      message: 'Too many requests — please wait a moment and retry.',
+      retryable: true,
+    };
+  }
+  if (status === 503) {
+    return {
+      status,
+      kind: 'server',
+      message: 'Analysis service is temporarily unavailable — showing local results.',
+      retryable: true,
+    };
+  }
+  if (status >= 500) {
+    return {
+      status,
+      kind: 'server',
+      message: 'Server error while analyzing commute — showing local results.',
+      retryable: true,
+    };
+  }
+  return {
+    status,
+    kind: 'server',
+    message: `Analysis service returned an unexpected error (HTTP ${status}) — showing local results.`,
+    retryable: true,
+  };
+}
+
+function isValidAnalyzePayload(data: unknown): data is Record<string, any> {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
+  const record = data as Record<string, unknown>;
+  return (
+    Array.isArray(record.matched_alerts) &&
+    Array.isArray(record.filtered_noise) &&
+    Array.isArray(record.time_shift_options) &&
+    Array.isArray(record.reroute_options)
+  );
+}
+
 export async function analyzeCommuteClient(input: { origin: string; destination: string; travelTime: string; bufferMinutes: number; modeFilter: CommuteModeFilter; advisoriesText: string; tone: 'casual' | 'formal'; useBackend: boolean; backendBaseUrl: string; signal?: AbortSignal; rainMode?: boolean; weatherMode?: WeatherMode }): Promise<AnalysisResult> {
   const weatherMode = normalizeWeatherMode(input.weatherMode, input.rainMode);
   const payload = { origin: input.origin, destination: input.destination, departure_time: input.travelTime, buffer_minutes: input.bufferMinutes, mode: input.modeFilter, advisories_text: input.advisoriesText, tone: input.tone, rain_mode: weatherMode !== 'normal', weather_mode: weatherMode };
+  let apiError: AnalyzeApiError | undefined;
   if (input.useBackend) try {
     const response = await fetch(`${input.backendBaseUrl.replace(/\/+$/, '')}/api/analyze`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: input.signal });
-    if (!response.ok) throw new Error(`API returned ${response.status}`);
-    const result = normalizeApiResult(await response.json());
-    if (payload.rain_mode && !result.monsoon) throw new Error('API does not support Monsoon / Rain Mode');
+    if (!response.ok) {
+      const bodyText = await response.text().catch(() => '');
+      apiError = mapAnalyzeHttpError(response.status, bodyText);
+      console.warn('Backend unavailable; using local analyzer.', apiError.message);
+      return { ...analyzeCommuteLocal({ ...payload }), engineMode: 'fallback', apiError };
+    }
+    const rawText = await response.text();
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(rawText);
+    } catch {
+      apiError = {
+        status: response.status,
+        kind: 'malformed',
+        message: 'Received an unexpected response from the analysis service — showing local results.',
+        retryable: true,
+      };
+      console.warn('Backend unavailable; using local analyzer.', apiError.message);
+      return { ...analyzeCommuteLocal({ ...payload }), engineMode: 'fallback', apiError };
+    }
+    if (!isValidAnalyzePayload(parsed)) {
+      apiError = {
+        status: response.status,
+        kind: 'malformed',
+        message: 'Received an unexpected response from the analysis service — showing local results.',
+        retryable: true,
+      };
+      console.warn('Backend unavailable; using local analyzer.', apiError.message);
+      return { ...analyzeCommuteLocal({ ...payload }), engineMode: 'fallback', apiError };
+    }
+    const result = normalizeApiResult(parsed);
+    if (payload.rain_mode && !result.monsoon) {
+      console.warn('Backend unavailable; using local analyzer.', 'API does not support Monsoon / Rain Mode');
+      return { ...analyzeCommuteLocal({ ...payload }), engineMode: 'fallback' };
+    }
     return result;
   } catch (error) {
     if (input.signal?.aborted) throw error;
+    apiError = {
+      status: null,
+      kind: 'network',
+      message: 'Unable to reach the analysis service — showing local results.',
+      retryable: true,
+    };
     console.warn('Backend unavailable; using local analyzer.', error);
   }
-  return { ...analyzeCommuteLocal({ ...payload }), engineMode: input.useBackend ? 'fallback' : 'Client Preview' };
+  return { ...analyzeCommuteLocal({ ...payload }), engineMode: input.useBackend ? 'fallback' : 'Client Preview', ...(apiError ? { apiError } : {}) };
 }
 function normalizeApiResult(data: any): AnalysisResult {
-  return { ...data, matchedAlerts: data.matched_alerts, filteredAlerts: data.filtered_noise, timeShifts: data.time_shift_options, reroutes: data.reroute_options, statusPingMessage: { casual: data.status_ping?.casual ?? data.status_ping, formal: data.status_ping?.formal ?? data.status_ping }, mapAlerts: data.map_alerts ?? [], engineMode: 'Backend API' };
+  const matchedAlerts = uniqueIncidents<AnalysisResult['matchedAlerts'][number]>(data.matched_alerts);
+  return { ...data, matchedAlerts, matchedCount: matchedAlerts.length, filteredAlerts: data.filtered_noise, timeShifts: data.time_shift_options, reroutes: data.reroute_options, statusPingMessage: { casual: data.status_ping?.casual ?? data.status_ping, formal: data.status_ping?.formal ?? data.status_ping }, mapAlerts: data.map_alerts ?? [], engineMode: 'Backend API' };
 }
 export const analyzeCommute = analyzeCommuteClient;
 export async function testBackendConnection(baseUrl: string) { try { return (await fetch(`${baseUrl.replace(/\/+$/, '')}/api/health`)).ok; } catch { return false; } }
@@ -412,8 +526,10 @@ export interface ShareSummaryInput {
 }
 
 export function formatWhatsAppSummary(input: ShareSummaryInput): string {
-  const reason = (input.disruptionReason || 'No relevant disruption found for this trip.')
-    .replace(/\s+/g, ' ').trim().slice(0, 180);
+  const text = (input.disruptionReason || 'No relevant disruption found for this trip.')
+    .replace(/\s+/g, ' ').trim();
+  const characters = Array.from(text);
+  const reason = characters.length > 180 ? `${characters.slice(0, 179).join('').trimEnd()}…` : text;
   return [
     `🚆 Commute alert: ${input.origin} → ${input.destination}`,
     `🕒 Selected departure: ${input.departureTime}`,

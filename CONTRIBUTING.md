@@ -8,6 +8,7 @@ Thank you for contributing to **Mumbai Commute Disruption Diff** as part of **Wi
 
 1. **Register for WOCS 2026:** Make sure you are officially registered at [woc.codesocial.tech](https://woc.codesocial.tech) so your merged PRs count toward the leaderboard[cite: 16].
 2. **Join the Project Forum:** All project discussions, questions, and updates happen publicly in our `#find-a-project` forum thread on the [Code Social Discord Server](https://discord.gg/MSTNyRSPYW)[cite: 8, 10, 11]. Please avoid DMs for technical questions[cite: 11].
+3. **Read the Architecture Guide:** Before making structural changes, review [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) to understand the application data flow and identify the right module for your change.
 
 ---
 

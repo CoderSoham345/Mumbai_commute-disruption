@@ -1,0 +1,198 @@
+{
+  "app": {
+    "loadingView": "Loading view…",
+    "copyDebugState": "Copy Debug State",
+    "copied": "Copied!",
+    "announcements": {
+      "stationsSwapped": "Stations swapped. Origin: {{origin}}. Destination: {{destination}}.",
+      "analysisFailed": "Route analysis failed. Please try again.",
+      "plannerReset": "Planner reset to default Route Workbench.",
+      "scheduleFiltersCleared": "Schedule filters cleared.",
+      "disruptionFiltersReset": "Disruption filters reset."
+    },
+    "apiSettings": {
+      "title": "Configure Backend API",
+      "description": "Connect to your FastAPI or Node backend endpoint for real-time diff analysis (optional; 100% client-first mode is fully active).",
+      "urlLabel": "Backend URL:",
+      "enableLabel": "Enable Optional Backend API Integration",
+      "testConnection": "Test Connection ({{status}})",
+      "close": "Close",
+      "status": {
+        "idle": "idle",
+        "checking": "checking",
+        "connected": "connected",
+        "offline": "offline"
+      }
+    }
+  },
+  "language": {
+    "switcherLabel": "Language selection",
+    "en": "EN",
+    "mr": "मराठी",
+    "hi": "हिंदी"
+  },
+  "navbar": {
+    "brandTitle": "AURA COMMUTE INTELLIGENCE",
+    "brandSubtitle": "Mumbai Commute Disruption Diff & Reroute Simulator",
+    "workspaceViewsAria": "Workspace views",
+    "tabs": {
+      "workbench": "Route Workbench",
+      "map": "Interactive Map",
+      "schedules": "Live Schedules",
+      "diff": "Disruption Diff & Simulator",
+      "ping": "Status Ping Studio"
+    },
+    "statusAllActive": "All Lines Active",
+    "statusWithAdvisory": "All Lines Active | {{count}} Advisory",
+    "statusWithAdvisories": "All Lines Active | {{count}} Advisories",
+    "exportShare": "Export / Share",
+    "linkCopied": "Link Copied!",
+    "exportShareTitle": "Copy shareable link with current route parameters",
+    "apiSettingsAria": "Configure backend API",
+    "apiSettingsTitle": "API Settings"
+  },
+  "workbench": {
+    "sectionTitle": "TRIP PLANNER & TIME SELECTOR",
+    "advisoryHubTitle": "Intelligent Advisory Hub",
+    "quickPacks": {
+      "sundayMegaBlock": "Sunday Mega-Block Test",
+      "morningRush": "Morning Rush Peak",
+      "bestFeeder": "BEST Feeder Commute"
+    },
+    "savedTrips": {
+      "label": "Saved Trips:",
+      "saveCurrent": "+ Save Current",
+      "presetPlaceholder": "Preset name...",
+      "save": "Save",
+      "cancel": "Cancel",
+      "deletePresetAria": "Delete preset {{label}}"
+    },
+    "weather": {
+      "title": "Monsoon / Weather Mode",
+      "ariaLabel": "Monsoon weather mode",
+      "helpNormal": "Dry-weather defaults.",
+      "helpLight": "Light Rain: reduced delay multipliers.",
+      "helpHeavy": "Heavy Rain / Waterlogging: full corridor delay multipliers.",
+      "normal": "Normal",
+      "lightRain": "Light Rain",
+      "heavyRain": "Heavy Rain",
+      "waterloggingHub": "{{station}}: Waterlogging Hub",
+      "waterloggingHubWithBuffer": "{{station}}: Waterlogging Hub (+{{mins}}m)"
+    },
+    "advisory": {
+      "title": "Raw Advisory Input & Sample Packs",
+      "subtitle": "Paste notices or load sample packs",
+      "sundayPack": "Sunday Mega-Block Pack",
+      "weekdayPack": "Weekday Peak Delays",
+      "monsoonPack": "Monsoon Waterlogging Alert",
+      "runAnalysis": "Run Full Diff Analysis",
+      "analyzing": "Analyzing..."
+    },
+    "impact": {
+      "title": "Real-Time Impact Summary",
+      "retry": "Retry",
+      "retrying": "Retrying...",
+      "centralSlow": "Central Line Slow: {{delay}}",
+      "centralFast": "Central Line Fast: Diverted to Slow",
+      "alternateSuggested": "Alternate Suggested: BEST Bus Feeder from {{origin}}",
+      "viewSimulator": "View Disruption Diff & Simulator"
+    }
+  },
+  "planner": {
+    "steps": {
+      "step1": "1. Where & When",
+      "step2": "2. Choose Your Ride",
+      "step3": "3. Adjust & Lock Plan"
+    },
+    "fields": {
+      "originLabel": "Origin Station",
+      "destinationLabel": "Destination Station",
+      "detectNearest": "Detect Nearest Station",
+      "swapAria": "Swap origin and destination stations (Alt+S)",
+      "swapTitle": "Swap origin and destination stations",
+      "transitMode": "Transit Mode",
+      "modeAll": "All Transit (Train + BEST)",
+      "modeTrain": "Suburban Local Only",
+      "modeBest": "BEST Bus Only",
+      "bufferWindow": "Buffer Window",
+      "bufferMins": "±{{mins}} mins",
+      "departureTime": "Departure Time: {{time}}",
+      "activeWindow": "Active Window: {{window}}",
+      "rushPreset": "08:45 AM Rush",
+      "sundayPreset": "12:30 PM Sunday",
+      "peakPreset": "06:15 PM Peak",
+      "stationPlaceholder": "Select or search station...",
+      "clearSearchAria": "Clear station search",
+      "clearSearchTitle": "Clear search",
+      "toggleListAria": "Toggle station list",
+      "stationsListboxAria": "Stations",
+      "noStationsFound": "No matching stations found",
+      "matchedAlias": "Matched: {{alias}}"
+    },
+    "errors": {
+      "sameStation": "Origin and destination stations must be different.",
+      "invalidTimeFormat": "Departure time format looks invalid. Use HH:MM AM/PM (for example, 08:45 AM).",
+      "geolocationUnavailable": "Location detection is not available in this browser.",
+      "geolocationFailed": "Could not read your location. Check browser location permission.",
+      "copyFailed": "Could not copy automatically. Please select and copy manually."
+    },
+    "actions": {
+      "nextChooseRide": "Next: Choose Your Ride",
+      "backToStep1": "← Back to Where & When",
+      "selectRoute": "Select Route",
+      "selected": "Selected",
+      "copySummary": "Copy Summary",
+      "copied": "Copied!",
+      "copySummaryAria": "Copy summary for {{route}}",
+      "summaryCopiedAria": "Summary copied for {{route}}",
+      "lockPlan": "Lock Trip Plan & View Diff Simulator",
+      "editParams": "Edit Trip Parameters",
+      "printSavePdf": "Print / Save as PDF"
+    },
+    "step2": {
+      "selectCandidate": "Select candidate departure for {{time}}:",
+      "lateNightTitle": "First / Last Train Risk Warning",
+      "lateNightBody": "Selected travel time ({{time}}) is near midnight cutoff (23:45–00:30 IST). Verify final connection before locking plan.",
+      "departureLabel": "Departure:",
+      "durationLabel": "Duration:",
+      "mins": "{{mins}} mins",
+      "crowdDisclaimer": "Crowd levels are heuristic estimates based on peak hours, direction and service type — not live crowd data."
+    },
+    "step3": {
+      "lockedTitle": "Trip Plan Locked Successfully!",
+      "lockedDescriptionPrefix": "Your active trip (",
+      "lockedDescriptionSuffix": ") has been synchronized across the Interactive Map, Live Schedules, and Disruption Diff Simulator.",
+      "atTime": "at",
+      "printBrand": "AURA Commute Intelligence",
+      "printTitle": "COMMUTE ITINERARY",
+      "journeySummaryAria": "Journey summary",
+      "originHeading": "Origin",
+      "destinationHeading": "Destination",
+      "plannedDeparture": "Planned Departure",
+      "selectedServiceAria": "Selected service details",
+      "departure": "Departure",
+      "duration": "Duration",
+      "scheduled": "Scheduled {{value}}",
+      "frequency": "Frequency",
+      "platform": "Platform",
+      "noteLabel": "Note:",
+      "noServiceSelected": "No specific service selected. Showing planned origin, destination, and departure time only.",
+      "stopsTimelineAria": "Stops timeline",
+      "stopsHeading": "Stops",
+      "offsetMin": "+{{mins}} min",
+      "printFooterBrand": "Generated by AURA Commute Intelligence",
+      "printFooterDisclaimer": "Timings and service status reflect the available commute analysis at the time of printing. Please verify live station announcements before boarding."
+    },
+    "smartShift": {
+      "ariaLabel": "Smart Shift Suggestion",
+      "earlier": "-{{mins}} min earlier",
+      "later": "+{{mins}} min later",
+      "heading": "Smart Shift Suggestion: {{delta}}",
+      "leaveInstead": "Leave at {{departure}} instead of {{current}}",
+      "estimatedCrowd": "Estimated crowd:",
+      "toSrOnly": "to",
+      "button": "Shift Departure",
+      "buttonAria": "Shift Departure to {{departure}}"
+    }
+  }
+}
