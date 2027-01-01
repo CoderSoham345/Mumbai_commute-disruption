@@ -7,9 +7,13 @@ import React, { useState } from 'react';
 import { Train, Settings2, User, Share2, Check } from 'lucide-react';
 import { AnalysisResult } from '../types/commute';
 import { nextWorkspaceTab } from '../utils/workspaceAccessibility';
+ fix/57-swap-stations-direction
+import { computeJourneyDirection } from '../utils/direction';
+
 import { copyTextToClipboard } from '../utils/clipboard';
 import { useI18n } from '../i18n/I18nContext';
 import { LanguageSwitcher } from './LanguageSwitcher';
+ main
 
 interface NavbarProps {
   activeView: number;
@@ -43,6 +47,8 @@ export const Navbar: React.FC<NavbarProps> = ({
     setActiveView(nextId);
     document.getElementById(`workspace-tab-${nextId}`)?.focus();
   };
+
+  const journeyDirection = computeJourneyDirection(origin, destination);
 
   const views = [
     { id: 1, label: t('navbar.tabs.workbench') },
@@ -93,9 +99,17 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
         </div>
 
+ fix/57-swap-stations-direction
+        {/* Right-side status pills */}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center space-x-2 px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold">
+            <span>{origin} → {destination} · {journeyDirection.label} | {travelTime}</span>
+          </div>
+
         {/* Right-side status pills & controls */}
         <div className="flex flex-wrap items-center gap-2.5">
           <LanguageSwitcher />
+ main
 
           <div className="flex items-center space-x-2 px-3 py-1.5 rounded-full bg-[#1f2937]/90 border border-slate-700 text-slate-300 text-xs font-semibold">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shadow-sm shadow-emerald-400/50" />

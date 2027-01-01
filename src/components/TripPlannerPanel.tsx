@@ -18,6 +18,9 @@ import {
 } from 'lucide-react';
 import { CORRIDOR_STATIONS } from '../services/commuteAnalyzer';
 import { CommuteModeFilter, ScheduleRow } from '../types/commute';
+ fix/57-swap-stations-direction
+import { computeJourneyDirection } from '../utils/direction';
+
 import { StationSelect } from './StationSelect';
 import { areSameStation } from '../utils/stationSelect';
 import { estimateCrowdComfort, type CrowdLevel } from '../utils/crowdComfort';
@@ -33,6 +36,7 @@ const CROWD_BADGE_CLASSES: Record<CrowdLevel, string> = {
   Moderate: 'bg-amber-950/60 text-amber-300 border-amber-800',
   High: 'bg-rose-950/60 text-rose-300 border-rose-800',
 };
+ main
 
 interface TripPlannerPanelProps {
   origin: string;
@@ -167,6 +171,10 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
   };
 
   const currentSliderMin = timeToSliderVal(travelTime);
+ fix/57-swap-stations-direction
+  const journeyDirection = computeJourneyDirection(origin, destination);
+  const stationOptions = [...new Set(Object.values(CORRIDOR_STATIONS).flat())];
+
   const isLateNight = currentSliderMin >= 1425 || currentSliderMin <= 30; // 23:45 to 00:30
 
   const stationOptions = [
@@ -176,6 +184,7 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
     'Lokmanya Tilak Terminus',
   ]),
 ];
+ main
   const detectNearestStation = () => {
     if (!navigator.geolocation) { window.alert(t('planner.errors.geolocationUnavailable')); return; }
     navigator.geolocation.getCurrentPosition(({ coords }) => {
@@ -346,6 +355,23 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
                 />
               </div>
             </form>
+
+            {/* Derived Journey Direction Indicator */}
+            <div
+              data-testid="journey-direction-badge"
+              className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-indigo-50/70 border border-indigo-200/80 text-xs"
+            >
+              <span className="inline-flex items-center gap-1.5 font-semibold text-indigo-900">
+                <Compass className="w-3.5 h-3.5 text-indigo-600" aria-hidden="true" />
+                <span>Direction:</span>
+                <strong className="font-extrabold">{journeyDirection.label}</strong>
+              </span>
+              {journeyDirection.corridor && (
+                <span className="text-[11px] font-bold text-indigo-700 bg-white px-2 py-0.5 rounded-lg border border-indigo-200">
+                  {journeyDirection.corridor}
+                </span>
+              )}
+            </div>
 
             {/* Mode & Time Controls */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
