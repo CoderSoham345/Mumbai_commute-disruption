@@ -170,6 +170,13 @@ export interface StationAccessAdvisory {
   source: 'curated-demo';
 }
 
+export interface AnalyzeApiError {
+  status: number | null;
+  kind: 'validation' | 'rate-limit' | 'server' | 'malformed' | 'network';
+  message: string;
+  retryable: boolean;
+}
+
 export interface AnalysisResult {
     stationAccessAdvisories?: StationAccessAdvisory[];
 verdict: VerdictLevel;
@@ -191,6 +198,8 @@ verdict: VerdictLevel;
     formal: string;
   };
   engineMode: 'Client Preview' | 'Backend API' | 'fallback';
+  /** Present when backend analysis failed and local fallback results are shown. */
+  apiError?: AnalyzeApiError;
   /** Present only when Monsoon / Rain Mode was requested. */
   monsoon?: {
     hotspots: { id: string; name: string; severity: 'low' | 'moderate' | 'high' | 'critical' }[];

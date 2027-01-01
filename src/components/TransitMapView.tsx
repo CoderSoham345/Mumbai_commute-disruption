@@ -3,10 +3,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useCallback, useState, useRef, useEffect } from 'react';
 import { SCHEMATIC_NODES, CORRIDOR_LINES, CORRIDOR_STATIONS } from '../data/mumbaiTransitData';
 import { MapSegmentAlert, TimeShiftOption, WeatherMode } from '../types/commute';
 import { WaterloggingDetails, WaterloggingLayer, WaterloggingLegend } from './WaterloggingLayer';
+import { MapPopover } from './MapPopover';
 import { usableHotspots } from '../data/waterloggingHotspots';
 import { copyTextToClipboard } from '../utils/clipboard';
 import { clampMapScale, zoomMapAtPoint } from '../utils/mapTransform';
@@ -72,7 +73,10 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
   const [corridorToast, setCorridorToast] = useState<{ id: number; message: string; enabled: boolean } | null>(null);
   const toastIdRef = useRef(0);
   const [showWaterlogging, setShowWaterlogging] = useState(true);
-  const [selectedHotspotId, setSelectedHotspotId] = useState<string | null>(null);
+  const mapRef = useRef<HTMLDivElement>(null);
+  const [openHotspot, setOpenHotspot] = useState<{ id: string; marker: SVGGElement } | null>(null);
+  const closeHotspot = useCallback(() => setOpenHotspot(null), []);
+  const toggleHotspot = (id: string, marker: SVGGElement) => setOpenHotspot(current => current?.id === id ? null : { id, marker });
   const [activeStationId, setActiveStationId] = useState<string>('Kurla');
   const [hoveredStationId, setHoveredStationId] = useState<string | null>(null);
 
@@ -92,7 +96,7 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
 
   transformRef.current = { scale, pan };
 
-  const selectedHotspot = showWaterlogging ? usableHotspots().find(spot => spot.id === selectedHotspotId) : undefined;
+  const selectedHotspot = showWaterlogging ? usableHotspots().find(spot => spot.id === openHotspot?.id) : undefined;
   const activeStationNode = SCHEMATIC_NODES.find(n => n.id.toLowerCase() === activeStationId.toLowerCase() || n.name.toLowerCase() === activeStationId.toLowerCase()) || SCHEMATIC_NODES[0];
   const activeMeta = STATION_META[activeStationNode.name] || { fullName: activeStationNode.name, lines: activeStationNode.corridors, waterlogRisk: 'Low' };
   const hoveredStationNode = hoveredStationId ? SCHEMATIC_NODES.find(n => n.id.toLowerCase() === hoveredStationId.toLowerCase() || n.name.toLowerCase() === hoveredStationId.toLowerCase()) : null;
@@ -102,6 +106,8 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
     transformRef.current = { scale: nextScale, pan: nextPan };
     setScale(nextScale);
     setPan(nextPan);
+    // The markers just moved, so an open popover would point at nothing.
+    closeHotspot();
   };
 
   const handleZoomIn = () => {
@@ -130,7 +136,6 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
     activePointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     suppressStationClick.current = false;
 
@@ -174,7 +179,10 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
     if (panGesture?.type !== 'pan' || panGesture.pointerId !== e.pointerId) return;
     const deltaX = e.clientX - panGesture.x;
     const deltaY = e.clientY - panGesture.y;
-    if (Math.hypot(deltaX, deltaY) > 4) suppressStationClick.current = true;
+    if (!suppressStationClick.current && Math.hypot(deltaX, deltaY) <= 4) return;
+    suppressStationClick.current = true;
+    // Capturing on pointerdown would send mouse clicks to the map instead of the marker.
+    e.currentTarget.setPointerCapture(e.pointerId);
     updateMapTransform(scale, { x: panGesture.pan.x + deltaX, y: panGesture.pan.y + deltaY });
   };
 
@@ -279,7 +287,7 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
           })}
         </div>
 
-        <div className="flex items-center space-x-3">
+        <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center space-x-1 bg-[#0b0f19] p-1 rounded-xl text-xs font-bold border border-slate-800">
             <button onClick={() => setMapModeFilter('Railway')} className={`px-3 py-1.5 rounded-lg transition-all ${mapModeFilter === 'Railway' ? 'bg-indigo-600 text-white' : 'text-slate-400'}`}>RAIL</button>
             <button onClick={() => setMapModeFilter('BEST')} className={`px-3 py-1.5 rounded-lg transition-all ${mapModeFilter === 'BEST' ? 'bg-indigo-600 text-white' : 'text-slate-400'}`}>BUS</button>
@@ -304,7 +312,7 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         
         {/* Left Interactive Map Canvas (col-span-8) */}
-        <div className="lg:col-span-8 relative min-h-[720px] overflow-hidden bg-[#0b0f19] rounded-3xl border border-slate-800 shadow-2xl p-4 flex flex-col">
+        <div ref={mapRef} className="lg:col-span-8 relative min-h-[720px] overflow-hidden bg-[#0b0f19] rounded-3xl border border-slate-800 shadow-2xl p-4 flex flex-col">
           {/* Floating Zoom & Reset Controls in Bottom-Right */}
           <div className="absolute bottom-4 right-4 z-20 flex flex-col gap-1.5 bg-[#111827]/90 backdrop-blur-xl p-1.5 rounded-2xl border border-slate-800 shadow-2xl">
             <button onClick={handleZoomIn} aria-label="Zoom in" className="p-2 rounded-xl text-slate-300 hover:bg-slate-800 hover:text-white transition cursor-pointer" title="Zoom In"><ZoomIn className="w-4 h-4" /></button>
@@ -353,6 +361,7 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
             onPointerMove={handlePointerMove}
             onPointerUp={finishPointerGesture}
             onPointerCancel={finishPointerGesture}
+            onPointerLeave={finishPointerGesture}
           >
             <svg
               viewBox="0 0 1000 850"
@@ -451,9 +460,15 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
                   </g>
                 );
               })}
-              {showWaterlogging && <WaterloggingLayer selectedId={selectedHotspotId} onSelect={setSelectedHotspotId} weatherMode={weatherMode} />}
+              {showWaterlogging && <WaterloggingLayer selectedId={openHotspot?.id ?? null} onSelect={toggleHotspot} weatherMode={weatherMode} />}
             </svg>
           </div>
+
+          {openHotspot && selectedHotspot && (
+            <MapPopover key={openHotspot.id} marker={openHotspot.marker} mapRef={mapRef} onClose={closeHotspot}>
+              <WaterloggingDetails hotspot={selectedHotspot} weatherMode={weatherMode} onClose={closeHotspot} />
+            </MapPopover>
+          )}
         </div>
 
         {/* Right Scrollable Detailed Station Inspector Panel (col-span-4) */}

@@ -18,6 +18,34 @@ export interface ScrollableOptionLike {
 
 export const SAME_STATION_ERROR = 'Origin and destination stations must be different.';
 
+const STATION_ALIASES: Readonly<Record<string, string>> = {
+  vt: 'CSMT',
+  cst: 'CSMT',
+  'victoria terminus': 'CSMT',
+  'bombay vt': 'CSMT',
+  'chhatrapati shivaji terminus': 'CSMT',
+
+  kanjur: 'Kanjurmarg',
+  'kanjurmarg station': 'Kanjurmarg',
+
+  'ghatkopar station': 'Ghatkopar',
+  'vikhroli w': 'Vikhroli',
+  'vikhroli west': 'Vikhroli',
+  'bandra e': 'Bandra',
+  'bandra east': 'Bandra',
+  'bandra w': 'Bandra',
+  'bandra west': 'Bandra',
+
+  ltt: 'Lokmanya Tilak Terminus',
+  'lokmanya tilak': 'Lokmanya Tilak Terminus',
+  bkc: 'BKC',
+  'bandra kurla complex': 'BKC',
+};
+
+function normalizeStationName(value: string): string {
+  return value.trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
 export function areSameStation(origin: string, destination: string): boolean {
   const normalizedOrigin = origin.trim().toLowerCase();
   const normalizedDestination = destination.trim().toLowerCase();
@@ -25,9 +53,37 @@ export function areSameStation(origin: string, destination: string): boolean {
 }
 
 export function filterStationOptions(options: readonly string[], query: string): string[] {
-  const normalized = query.trim().toLowerCase();
+  const normalized = normalizeStationName(query);
+
   if (!normalized) return [...options];
-  return options.filter((station) => station.toLowerCase().includes(normalized));
+
+  const aliasTarget = STATION_ALIASES[normalized];
+
+  if (aliasTarget) {
+    const matchingStation = options.find(
+      (station) => normalizeStationName(station) === normalizeStationName(aliasTarget)
+    );
+
+    if (matchingStation) return [matchingStation];
+  }
+
+  return options.filter((station) =>
+    normalizeStationName(station).includes(normalized)
+  );
+}
+
+export function getMatchedStationAlias(station: string, query: string): string | null {
+  const normalizedQuery = normalizeStationName(query);
+
+  if (!normalizedQuery) return null;
+
+  const aliasTarget = STATION_ALIASES[normalizedQuery];
+
+  if (aliasTarget && normalizeStationName(aliasTarget) === normalizeStationName(station)) {
+    return normalizedQuery;
+  }
+
+  return null;
 }
 
 export function nextStationHighlightIndex(

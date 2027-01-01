@@ -74,6 +74,7 @@ export function filterSchedules(
 }
 
 interface SchedulesViewProps {
+  onFiltersReset?: () => void;
   schedules: ScheduleRow[];
   origin: string;
   destination: string;
@@ -82,6 +83,7 @@ interface SchedulesViewProps {
 }
 
 export const SchedulesView: React.FC<SchedulesViewProps> = ({
+  onFiltersReset,
   schedules, travelTime, origin, destination, onSelectSchedule,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -145,6 +147,7 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
     crowdFilter !== 'All';
 
   const handleClearFilters = () => {
+    onFiltersReset?.();
     setSearchQuery('');
     setServiceFilter('All');
     setTrackFilter('All');

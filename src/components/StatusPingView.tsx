@@ -7,7 +7,13 @@ import React, { useState } from 'react';
 import { Share2, Copy, Check, MessageSquare } from 'lucide-react';
 import { AnalysisResult, TimeShiftOption } from '../types/commute';
 import { COPY_ERROR_MESSAGE, copyTextToClipboard } from '../utils/clipboard';
-import { formatStatusPing, type PingFormat, type PingTone } from '../utils/statusPing';
+import {
+  formatStatusPing,
+  getSmsSegmentInfo,
+  type PingFormat,
+  type PingLanguage,
+  type PingTone,
+} from '../utils/statusPing';
 
 interface StatusPingViewProps {
   analysisResult: AnalysisResult;
@@ -52,6 +58,7 @@ export const StatusPingView: React.FC<StatusPingViewProps> = ({
 }) => {
   const [tone, setTone] = useState<PingTone>('casual');
   const [format, setFormat] = useState<PingFormat>('whatsapp');
+  const [language, setLanguage] = useState<PingLanguage>('en');
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState('');
   const [customMsg, setCustomMsg] = useState('');
@@ -69,9 +76,11 @@ export const StatusPingView: React.FC<StatusPingViewProps> = ({
     },
     format,
     tone,
+    language,
   );
 
   const activeMsg = customMsg || defaultMsg;
+  const smsInfo = format === 'sms' ? getSmsSegmentInfo(activeMsg, language) : null;
 
   const handleCopy = async () => {
     setCopyError('');
@@ -100,7 +109,7 @@ export const StatusPingView: React.FC<StatusPingViewProps> = ({
           </div>
         </div>
 
-        {/* Format and Tone Selectors */}
+        {/* Format, Tone, and Language Selectors */}
         <Segmented
           label="Format"
           options={[['whatsapp', 'WhatsApp'], ['slack', 'Slack'], ['sms', 'Compact SMS']]}
@@ -113,11 +122,32 @@ export const StatusPingView: React.FC<StatusPingViewProps> = ({
           value={tone}
           onChange={(value) => { setTone(value); setCustomMsg(''); }}
         />
+        <Segmented
+          label="Language"
+          options={[['en', 'English'], ['mr', 'मराठी'], ['hi', 'हिन्दी']]}
+          value={language}
+          onChange={(value) => { setLanguage(value); setCustomMsg(''); }}
+        />
 
         {/* Editable Message Box */}
         <div className="space-y-2">
-          <label className="block text-xs font-bold text-slate-700">Editable Message Preview:</label>
+          <div className="flex items-center justify-between gap-2">
+            <label htmlFor="status-ping-preview" className="block text-xs font-bold text-slate-700">
+              Editable Message Preview:
+            </label>
+            {smsInfo && (
+              <span
+                role="status"
+                className={`text-[11px] font-semibold ${smsInfo.exceedsSingleSegment ? 'text-amber-700' : 'text-slate-500'}`}
+              >
+                {smsInfo.length} / {smsInfo.limit} chars ({smsInfo.encoding === 'UCS-2' ? 'Unicode SMS' : 'GSM SMS'})
+                {smsInfo.exceedsSingleSegment ? ' — exceeds 1 SMS segment' : ''}
+              </span>
+            )}
+          </div>
           <textarea
+            id="status-ping-preview"
+            lang={language}
             rows={7}
             value={activeMsg}
             onChange={(e) => setCustomMsg(e.target.value)}

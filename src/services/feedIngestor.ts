@@ -126,8 +126,9 @@ export function normalizeRawAdvisory(rawText: string, source: string): Normalize
 export function deduplicateDisruptions(items: NormalizedDisruption[]): NormalizedDisruption[] {
   const seen = new Map<string, NormalizedDisruption>();
   for (const item of items) {
-    if (!seen.has(item.hash)) {
-      seen.set(item.hash, item);
+    const key = JSON.stringify([item.hash, item.incidentId]);
+    if (!seen.has(key)) {
+      seen.set(key, item);
     }
   }
   return Array.from(seen.values());
@@ -152,7 +153,13 @@ async function fetchUpstreamFeed(url: string): Promise<NormalizedDisruption[]> {
       for (const entry of list) {
         const text = typeof entry === 'string' ? entry : entry.summary || entry.title || entry.text;
         if (text && /block|delay|divert|waterlog|local|train|best|late/i.test(text)) {
-          items.push(normalizeRawAdvisory(text, url));
+          const report = normalizeRawAdvisory(text, url);
+          const id = entry.incidentId;
+          if ((typeof id === 'string' || typeof id === 'number') && String(id).trim()) {
+            report.incidentId = String(id).trim();
+            report.id = JSON.stringify([report.id, report.incidentId]);
+          }
+          items.push(report);
         }
       }
     } else {

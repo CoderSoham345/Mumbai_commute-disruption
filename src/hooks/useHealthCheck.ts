@@ -1,17 +1,34 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-export type HealthStatus = 'idle' | 'checking' | 'healthy' | 'offline' | 'recovering';
+export type HealthStatus = 'idle' | 'checking' | 'healthy' | 'stale' | 'offline' | 'recovering';
+
+export type IngestStatus = 'ok' | 'stale' | 'error';
+
+export type HealthIssueKind =
+  | 'browser-offline'
+  | 'service-unavailable'
+  | 'ingest-stale'
+  | 'ingest-error';
 
 export interface HealthCheckResponse {
   ok: boolean;
   status?: number;
   error?: string;
   aborted?: boolean;
+  ingestStatus?: IngestStatus;
+  cacheAgeSeconds?: number;
+  lastIngestIST?: string;
+  activeIncidentCount?: number;
 }
 
 export interface HealthCheckState {
   status: HealthStatus;
   isRetrying: boolean;
+  isBrowserOffline: boolean;
+  ingestStatus: IngestStatus | null;
+  cacheAgeSeconds: number | null;
+  lastIngestIST: string | null;
+  activeIncidentCount: number | null;
   lastError: string | null;
   lastCheckedAt: number | null;
 }
@@ -29,11 +46,60 @@ export interface HealthCheckControllerOptions {
   intervalMs?: number;
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
+  isOnline?: () => boolean;
+  networkTarget?: Pick<EventTarget, 'addEventListener' | 'removeEventListener'> | null;
   onStateChange: (state: HealthCheckState) => void;
 }
 
 const DEFAULT_INTERVAL_MS = 30_000;
 const DEFAULT_TIMEOUT_MS = 5_000;
+
+const INITIAL_STATE: HealthCheckState = {
+  status: 'idle',
+  isRetrying: false,
+  isBrowserOffline: false,
+  ingestStatus: null,
+  cacheAgeSeconds: null,
+  lastIngestIST: null,
+  activeIncidentCount: null,
+  lastError: null,
+  lastCheckedAt: null,
+};
+
+export function getHealthIssueKind(state: HealthCheckState): HealthIssueKind | null {
+  if (state.isBrowserOffline) return 'browser-offline';
+  if (state.status === 'offline' || (state.status === 'recovering' && state.lastError !== null)) {
+    return 'service-unavailable';
+  }
+  if (
+    state.status === 'stale' ||
+    (state.status === 'recovering' && (state.ingestStatus === 'stale' || state.ingestStatus === 'error'))
+  ) {
+    return state.ingestStatus === 'error' ? 'ingest-error' : 'ingest-stale';
+  }
+  return null;
+}
+
+function parseHealthPayload(
+  data: unknown
+): Pick<HealthCheckResponse, 'ingestStatus' | 'cacheAgeSeconds' | 'lastIngestIST' | 'activeIncidentCount'> {
+  if (!data || typeof data !== 'object') return {};
+  const payload = data as Record<string, unknown>;
+  const parsed: Pick<HealthCheckResponse, 'ingestStatus' | 'cacheAgeSeconds' | 'lastIngestIST' | 'activeIncidentCount'> = {};
+  if (payload.lastIngestStatus === 'ok' || payload.lastIngestStatus === 'stale' || payload.lastIngestStatus === 'error') {
+    parsed.ingestStatus = payload.lastIngestStatus;
+  }
+  if (typeof payload.cacheAgeSeconds === 'number' && Number.isFinite(payload.cacheAgeSeconds) && payload.cacheAgeSeconds >= 0) {
+    parsed.cacheAgeSeconds = payload.cacheAgeSeconds;
+  }
+  if (typeof payload.lastIngestIST === 'string' && payload.lastIngestIST.trim()) {
+    parsed.lastIngestIST = payload.lastIngestIST;
+  }
+  if (typeof payload.activeIncidentCount === 'number' && Number.isFinite(payload.activeIncidentCount) && payload.activeIncidentCount >= 0) {
+    parsed.activeIncidentCount = payload.activeIncidentCount;
+  }
+  return parsed;
+}
 
 export function buildHealthUrl(baseUrl = ''): string {
   const normalized = baseUrl.trim().replace(/\/+$/, '');
@@ -70,7 +136,15 @@ export async function checkBackendHealth(
     });
 
     if (response.ok) {
-      return { ok: true, status: response.status };
+      let payload: Pick<HealthCheckResponse, 'ingestStatus' | 'cacheAgeSeconds' | 'lastIngestIST' | 'activeIncidentCount'> = {};
+      try {
+        payload = parseHealthPayload(await response.json());
+      } catch (parseErr) {
+        if (timedOut || options?.signal?.aborted || (parseErr instanceof Error && parseErr.name === 'AbortError')) {
+          throw parseErr;
+        }
+      }
+      return { ok: true, status: response.status, ...payload };
     }
 
     return {
@@ -98,21 +172,23 @@ export function createHealthCheckController(options: HealthCheckControllerOption
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   let baseUrl = options.baseUrl ?? '';
   let destroyed = false;
+  let browserOffline = false;
+  let listenersAttached = false;
   let inFlight: AbortController | null = null;
   let timerId: ReturnType<typeof setTimeout> | null = null;
 
-  let state: HealthCheckState = {
-    status: 'idle',
-    isRetrying: false,
-    lastError: null,
-    lastCheckedAt: null,
-  };
+  let state: HealthCheckState = { ...INITIAL_STATE };
 
   const emit = (next: HealthCheckState) => {
     if (destroyed) return;
     if (
       state.status === next.status &&
       state.isRetrying === next.isRetrying &&
+      state.isBrowserOffline === next.isBrowserOffline &&
+      state.ingestStatus === next.ingestStatus &&
+      state.cacheAgeSeconds === next.cacheAgeSeconds &&
+      state.lastIngestIST === next.lastIngestIST &&
+      state.activeIncidentCount === next.activeIncidentCount &&
       state.lastError === next.lastError &&
       state.lastCheckedAt === next.lastCheckedAt
     ) {
@@ -131,7 +207,7 @@ export function createHealthCheckController(options: HealthCheckControllerOption
 
   const scheduleNext = () => {
     clearScheduled();
-    if (destroyed) return;
+    if (destroyed || browserOffline) return;
     timerId = setTimeout(() => {
       timerId = null;
       void runCheck(false);
@@ -140,6 +216,18 @@ export function createHealthCheckController(options: HealthCheckControllerOption
 
   const runCheck = async (isManual: boolean): Promise<boolean> => {
     if (destroyed) return false;
+    if (!isManual && (browserOffline || (options.isOnline && !options.isOnline()))) {
+      browserOffline = true;
+      clearScheduled();
+      emit({
+        ...state,
+        status: 'offline',
+        isBrowserOffline: true,
+        isRetrying: false,
+        lastError: null,
+      });
+      return false;
+    }
     // Prevent overlapping scheduled polls and duplicate manual retries.
     if (inFlight) return false;
 
@@ -148,7 +236,7 @@ export function createHealthCheckController(options: HealthCheckControllerOption
     inFlight = controller;
 
     const nextStatus: HealthStatus =
-      state.status === 'offline' ? 'recovering' : 'checking';
+      state.status === 'offline' || state.status === 'stale' ? 'recovering' : 'checking';
 
     emit({
       ...state,
@@ -169,9 +257,16 @@ export function createHealthCheckController(options: HealthCheckControllerOption
 
       const checkedAt = Date.now();
       if (result.ok) {
+        browserOffline = false;
+        const ingestDegraded = result.ingestStatus === 'stale' || result.ingestStatus === 'error';
         emit({
-          status: 'healthy',
+          status: ingestDegraded ? 'stale' : 'healthy',
           isRetrying: false,
+          isBrowserOffline: false,
+          ingestStatus: result.ingestStatus ?? null,
+          cacheAgeSeconds: result.cacheAgeSeconds ?? null,
+          lastIngestIST: result.lastIngestIST ?? null,
+          activeIncidentCount: result.activeIncidentCount ?? null,
           lastError: null,
           lastCheckedAt: checkedAt,
         });
@@ -181,6 +276,11 @@ export function createHealthCheckController(options: HealthCheckControllerOption
       emit({
         status: 'offline',
         isRetrying: false,
+        isBrowserOffline: browserOffline || (options.isOnline ? !options.isOnline() : false),
+        ingestStatus: null,
+        cacheAgeSeconds: null,
+        lastIngestIST: null,
+        activeIncidentCount: null,
         lastError: result.error ?? 'Backend service is unavailable.',
         lastCheckedAt: checkedAt,
       });
@@ -188,11 +288,56 @@ export function createHealthCheckController(options: HealthCheckControllerOption
     } finally {
       if (inFlight === controller) {
         inFlight = null;
-      }
-      if (!destroyed) {
-        scheduleNext();
+        if (
+          !destroyed &&
+          !controller.signal.aborted &&
+          !browserOffline &&
+          (!options.isOnline || options.isOnline())
+        ) {
+          scheduleNext();
+        }
       }
     }
+  };
+
+  const handleOffline = () => {
+    if (destroyed) return;
+    browserOffline = true;
+    clearScheduled();
+    inFlight?.abort();
+    inFlight = null;
+    emit({
+      ...state,
+      status: 'offline',
+      isBrowserOffline: true,
+      isRetrying: false,
+      lastError: null,
+    });
+  };
+
+  const handleOnline = () => {
+    if (destroyed) return;
+    browserOffline = false;
+    emit({
+      ...state,
+      isBrowserOffline: false,
+      status: state.status === 'offline' ? 'recovering' : state.status,
+    });
+    void runCheck(false);
+  };
+
+  const attachNetworkListeners = () => {
+    if (listenersAttached || !options.networkTarget) return;
+    options.networkTarget.addEventListener('online', handleOnline);
+    options.networkTarget.addEventListener('offline', handleOffline);
+    listenersAttached = true;
+  };
+
+  const detachNetworkListeners = () => {
+    if (!listenersAttached || !options.networkTarget) return;
+    options.networkTarget.removeEventListener('online', handleOnline);
+    options.networkTarget.removeEventListener('offline', handleOffline);
+    listenersAttached = false;
   };
 
   return {
@@ -202,6 +347,19 @@ export function createHealthCheckController(options: HealthCheckControllerOption
     },
     start: (checkImmediately = true) => {
       destroyed = false;
+      attachNetworkListeners();
+      browserOffline = options.isOnline ? !options.isOnline() : false;
+      if (browserOffline) {
+        clearScheduled();
+        emit({
+          ...state,
+          status: 'offline',
+          isBrowserOffline: true,
+          isRetrying: false,
+          lastError: null,
+        });
+        return;
+      }
       if (checkImmediately) {
         void runCheck(false);
       } else {
@@ -211,6 +369,7 @@ export function createHealthCheckController(options: HealthCheckControllerOption
     retry: () => runCheck(true),
     stop: () => {
       destroyed = true;
+      detachNetworkListeners();
       clearScheduled();
       inFlight?.abort();
       inFlight = null;
@@ -227,12 +386,7 @@ export function useHealthCheck(options: UseHealthCheckOptions = {}) {
     checkOnMount = true,
   } = options;
 
-  const [state, setState] = useState<HealthCheckState>({
-    status: 'idle',
-    isRetrying: false,
-    lastError: null,
-    lastCheckedAt: null,
-  });
+  const [state, setState] = useState<HealthCheckState>(INITIAL_STATE);
 
   const controllerRef = useRef<ReturnType<typeof createHealthCheckController> | null>(null);
 
@@ -240,12 +394,7 @@ export function useHealthCheck(options: UseHealthCheckOptions = {}) {
     if (!enabled) {
       controllerRef.current?.stop();
       controllerRef.current = null;
-      setState({
-        status: 'idle',
-        isRetrying: false,
-        lastError: null,
-        lastCheckedAt: null,
-      });
+      setState(INITIAL_STATE);
       return;
     }
 
@@ -253,6 +402,8 @@ export function useHealthCheck(options: UseHealthCheckOptions = {}) {
       baseUrl,
       intervalMs,
       timeoutMs,
+      isOnline: () => (typeof navigator === 'undefined' ? true : navigator.onLine),
+      networkTarget: typeof window !== 'undefined' ? window : null,
       onStateChange: setState,
     });
     controllerRef.current = controller;
@@ -271,12 +422,16 @@ export function useHealthCheck(options: UseHealthCheckOptions = {}) {
     return controllerRef.current.retry();
   }, []);
 
-  const isOffline = state.status === 'offline' || (state.status === 'recovering' && state.lastError !== null);
+  const issueKind = getHealthIssueKind(state);
+  const isOffline = issueKind === 'browser-offline' || issueKind === 'service-unavailable';
+  const isStale = issueKind === 'ingest-stale' || issueKind === 'ingest-error';
   const isHealthy = state.status === 'healthy';
 
   return {
     ...state,
+    issueKind,
     isOffline,
+    isStale,
     isHealthy,
     retry,
   };

@@ -31,6 +31,7 @@
   <a href="#-how-it-works">How It Works</a> •
   <a href="#-getting-started">Getting Started</a> •
   <a href="#-environment-configuration--api-reference">API</a> •
+  <a href="docs/ARCHITECTURE.md">Architecture</a> •
   <a href="#-contributors">Contributors</a> •
   <a href="CONTRIBUTING.md">Contribute</a>
 </p>
@@ -89,6 +90,7 @@ flowchart TD
     G --> H["Analyze Commute Options"]
     H --> I["Generate Commute Results"]
     I --> J["Share or Export Itinerary"]
+```
 
     Input — Enter origin, destination, departure time, and optional travel preferences.
 
@@ -247,6 +249,11 @@ vite.config.ts
 Vite configuration
 
 Copy path
+
+## 📘 Architecture Documentation
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the repository structure, application architecture, data flow, development commands, and contributor guidance.
+
 🧪 Testing & Checks
 Run all checks locally before opening a pull request:
 

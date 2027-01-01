@@ -7,16 +7,19 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, X } from 'lucide-react';
 import {
   filterStationOptions,
+  getMatchedStationAlias,
   nextStationHighlightIndex,
   scrollActiveOptionIntoView,
 } from '../utils/stationSelect';
 import { useOutsideClick } from '../hooks/useOutsideClick';
+import { useI18n } from '../i18n/I18nContext';
 
 export interface StationSelectProps {
   id: string;
   value: string;
   options: readonly string[];
   onChange: (station: string) => void;
+  label?: string;
   placeholder?: string;
   defaultOpen?: boolean;
 }
@@ -26,9 +29,16 @@ export const StationSelect: React.FC<StationSelectProps> = ({
   value,
   options,
   onChange,
+ fix/station-autocomplete-outside-click
+  label,
   placeholder = 'Select or search station...',
+
+  placeholder,
+ main
   defaultOpen = false,
 }) => {
+  const { t } = useI18n();
+  const resolvedPlaceholder = placeholder ?? t('planner.fields.stationPlaceholder');
   const [isOpen, setIsOpen] = useState<boolean>(defaultOpen);
   const [isFiltering, setIsFiltering] = useState<boolean>(false);
   const [query, setQuery] = useState<string>('');
@@ -131,9 +141,7 @@ export const StationSelect: React.FC<StationSelectProps> = ({
     if (event.key === 'Enter') {
       event.preventDefault();
       const candidate = visibleOptions[highlightedIndex];
-      if (candidate) {
-        commitSelection(candidate);
-      }
+      if (candidate) commitSelection(candidate);
       return;
     }
 
@@ -145,9 +153,7 @@ export const StationSelect: React.FC<StationSelectProps> = ({
       return;
     }
 
-    if (event.key === 'Tab') {
-      closeDropdown();
-    }
+    if (event.key === 'Tab') closeDropdown();
   };
 
   const activeOptionId =
@@ -157,6 +163,7 @@ export const StationSelect: React.FC<StationSelectProps> = ({
 
   return (
     <div ref={containerRef} className="relative">
+      {label && <label htmlFor={id} className="block text-xs font-semibold text-slate-400 mb-1">{label}</label>}
       <div className="relative flex items-center">
         <input
           ref={inputRef}
@@ -167,9 +174,10 @@ export const StationSelect: React.FC<StationSelectProps> = ({
           aria-expanded={isOpen}
           aria-controls={listboxId}
           aria-activedescendant={activeOptionId}
+          aria-label={label}
           autoComplete="off"
           value={displayValue}
-          placeholder={placeholder}
+          placeholder={resolvedPlaceholder}
           onFocus={() => {
             if (!isOpen) openDropdown();
           }}
@@ -183,15 +191,14 @@ export const StationSelect: React.FC<StationSelectProps> = ({
           }}
           onChange={handleInputChange}
           onKeyDown={handleKeyDown}
-          className={`w-full bg-slate-50 border border-slate-200 rounded-xl pl-3.5 ${
-            hasInputText ? 'pr-16' : 'pr-9'
-          } py-2.5 text-xs font-medium text-slate-800 focus:outline-none focus:border-blue-400`}
+          className={`w-full bg-slate-50 border border-slate-200 rounded-xl pl-3.5 ${hasInputText ? 'pr-16' : 'pr-9'
+            } py-2.5 text-xs font-medium text-slate-800 focus:outline-none focus:border-blue-400`}
         />
         {hasInputText && (
           <button
             type="button"
-            aria-label="Clear station search"
-            title="Clear search"
+            aria-label={t('planner.fields.clearSearchAria')}
+            title={t('planner.fields.clearSearchTitle')}
             onMouseDown={(event) => event.preventDefault()}
             onClick={handleClear}
             className="absolute right-8 p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition-colors"
@@ -202,7 +209,7 @@ export const StationSelect: React.FC<StationSelectProps> = ({
         <button
           type="button"
           tabIndex={-1}
-          aria-label="Toggle station list"
+          aria-label={t('planner.fields.toggleListAria')}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => {
             if (isOpen) {
@@ -223,17 +230,20 @@ export const StationSelect: React.FC<StationSelectProps> = ({
           ref={listRef}
           id={listboxId}
           role="listbox"
-          aria-label="Stations"
+          aria-label={t('planner.fields.stationsListboxAria')}
           className="station-dropdown-list absolute left-0 right-0 z-30 mt-1.5 max-h-[min(240px,40vh)] overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white py-1 shadow-lg"
         >
           {visibleOptions.length === 0 ? (
             <li role="status" aria-live="polite" className="px-3.5 py-2.5 text-xs text-slate-500">
-              No matching stations found
+              {t('planner.fields.noStationsFound')}
             </li>
           ) : (
             visibleOptions.map((station, index) => {
               const isHighlighted = index === highlightedIndex;
               const isSelected = station === value;
+              const matchedAlias = isFiltering
+                ? getMatchedStationAlias(station, query)
+                : null;
               return (
                 <li
                   key={station}
@@ -247,15 +257,20 @@ export const StationSelect: React.FC<StationSelectProps> = ({
                   onPointerDown={(event) => event.preventDefault()}
                   onMouseEnter={() => setHighlightedIndex(index)}
                   onClick={() => commitSelection(station)}
-                  className={`flex items-center justify-between px-3.5 py-2 text-xs cursor-pointer transition-colors ${
-                    isHighlighted
-                      ? 'bg-blue-50 text-blue-900 font-semibold'
-                      : isSelected
-                      ? 'bg-slate-50 text-slate-900 font-semibold'
-                      : 'text-slate-700 hover:bg-slate-50'
-                  }`}
+                 className={`flex items-center justify-between px-3.5 py-2 text-xs cursor-pointer transition-colors ${
+  isHighlighted
+    ? 'bg-blue-50 text-blue-900 font-semibold'
+    : isSelected
+    ? 'bg-slate-50 text-slate-900 font-semibold'
+    : 'text-slate-700 hover:bg-slate-50'
+}`}
                 >
                   <span className="truncate">{station}</span>
+                  {matchedAlias && (
+                    <span className="ml-2 shrink-0 text-[10px] text-slate-400">
+                      {t('planner.fields.matchedAlias', { alias: matchedAlias.toUpperCase() })}
+                    </span>
+                  )}
                   {isSelected && <Check className="w-3.5 h-3.5 text-[#2563EB] shrink-0 ml-2" />}
                 </li>
               );

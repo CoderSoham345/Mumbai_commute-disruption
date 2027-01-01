@@ -3,9 +3,12 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Check, Copy } from 'lucide-react';
 import { AnalysisResult, CorridorType, MatchedAdvisory, SeverityType, TimeShiftOption } from '../types/commute';
 import { BestFeederStatusPanel, ShareCalendarExport } from './SimulatorVerdictPanel';
+import { COPY_ERROR_MESSAGE, copyTextToClipboard } from '../utils/clipboard';
+import { formatDiffSummary, getRouteOptionDelta, getScheduleDelta } from '../utils/diffSummary';
 
 const CORRIDOR_FILTERS: CorridorType[] = ['Central', 'Western', 'Harbour', 'Trans-Harbour', 'BEST', 'General'];
 const SEVERITY_FILTERS: SeverityType[] = ['Block', 'Cancellation', 'Diversion', 'Delay', 'Maintenance', 'General'];
@@ -23,6 +26,7 @@ export function filterMatchedAlerts(
 }
 
 interface DiffSimulatorViewProps {
+  onFiltersReset?: () => void;
   analysisResult: AnalysisResult;
   selectedTimeShift: TimeShiftOption | null;
   onSelectTimeShift: (shift: TimeShiftOption) => void;
@@ -33,6 +37,7 @@ interface DiffSimulatorViewProps {
 }
 
 export const DiffSimulatorView: React.FC<DiffSimulatorViewProps> = ({
+  onFiltersReset,
   analysisResult,
   selectedTimeShift,
   onSelectTimeShift,
@@ -43,6 +48,53 @@ export const DiffSimulatorView: React.FC<DiffSimulatorViewProps> = ({
   const [sliderVal, setSliderVal] = useState(50);
   const [selectedCorridors, setSelectedCorridors] = useState<CorridorType[]>([]);
   const [selectedSeverities, setSelectedSeverities] = useState<SeverityType[]>([]);
+  const [diffCopied, setDiffCopied] = useState(false);
+  const [diffCopyError, setDiffCopyError] = useState('');
+  const copyTimerRef = useRef<number | null>(null);
+  const copyRequestRef = useRef(0);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const handleCopyDiffSummary = async () => {
+    const requestId = ++copyRequestRef.current;
+    setDiffCopied(false);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
+    setDiffCopyError('');
+
+    const summary = formatDiffSummary(analysisResult, origin, destination);
+    const result = await copyTextToClipboard(summary);
+    if (!isMountedRef.current || requestId !== copyRequestRef.current) return;
+
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
+
+    if (result.ok) {
+      setDiffCopied(true);
+      copyTimerRef.current = window.setTimeout(() => {
+        if (!isMountedRef.current || requestId !== copyRequestRef.current) return;
+        setDiffCopied(false);
+        copyTimerRef.current = null;
+      }, 2000);
+    } else {
+      setDiffCopied(false);
+      setDiffCopyError(COPY_ERROR_MESSAGE);
+    }
+  };
 
   const matchedAlerts = analysisResult.matchedAlerts;
   const hasActiveFilters = selectedCorridors.length > 0 || selectedSeverities.length > 0;
@@ -52,6 +104,7 @@ export const DiffSimulatorView: React.FC<DiffSimulatorViewProps> = ({
     setter(current.includes(value) ? current.filter((item) => item !== value) : [...current, value]);
 
   const handleResetFilters = () => {
+    onFiltersReset?.();
     setSelectedCorridors([]);
     setSelectedSeverities([]);
   };
@@ -240,29 +293,129 @@ export const DiffSimulatorView: React.FC<DiffSimulatorViewProps> = ({
 
       {/* COLUMN 3: SIDE-BY-SIDE REROUTE DIFF (col-span-3) */}
       <section className="lg:col-span-3 space-y-6">
-        <h3 className="text-xs font-black text-slate-700 uppercase tracking-wider">RANKED ROUTE OPTIONS</h3>
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-xs font-black text-slate-700 uppercase tracking-wider">RANKED ROUTE OPTIONS</h3>
+          <button
+            type="button"
+            onClick={() => void handleCopyDiffSummary()}
+            aria-label={diffCopied ? 'Diff summary copied' : 'Copy diff summary'}
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[10px] font-bold transition-colors shrink-0 ${
+              diffCopied
+                ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            {diffCopied ? <Check className="w-3 h-3" aria-hidden="true" /> : <Copy className="w-3 h-3" aria-hidden="true" />}
+            <span>{diffCopied ? 'Copied!' : 'Copy Diff Summary'}</span>
+          </button>
+        </div>
+
+        {diffCopyError && (
+          <p role="alert" className="text-[11px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+            {diffCopyError}
+          </p>
+        )}
 
         <div className="bg-white/90 backdrop-blur-md rounded-3xl p-5 border border-slate-200/80 shadow-xl space-y-3">
-          {analysisResult.reroutes.map((route, idx) => (
-            <div
-              key={route.name}
-              className={`p-3.5 rounded-2xl border space-y-1.5 text-xs ${
-                idx === 0 ? 'bg-sky-50/90 border-sky-300 ring-1 ring-sky-300' : 'bg-slate-50 border-slate-200'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-bold text-slate-900">#{idx + 1} {route.name}</span>
-                <span className="font-mono font-bold text-slate-800">{route.travelTimeMins}m</span>
+          {analysisResult.reroutes.map((route, idx) => {
+            const delta = getRouteOptionDelta(route, analysisResult.feederRoutes);
+            return (
+              <div
+                key={route.name}
+                className={`p-3.5 rounded-2xl border space-y-1.5 text-xs transition-opacity ${
+                  !delta.hasChange
+                    ? 'bg-slate-50/70 border-slate-200/70 opacity-65'
+                    : idx === 0
+                    ? 'bg-sky-50/90 border-sky-300 ring-1 ring-sky-300'
+                    : 'bg-slate-50 border-slate-200'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className={`font-bold ${delta.hasChange ? 'text-slate-900' : 'text-slate-600'}`}>#{idx + 1} {route.name}</span>
+                  <span className={`font-mono font-bold ${delta.hasChange ? 'text-slate-800' : 'text-slate-500'}`}>{route.travelTimeMins}m</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                  {delta.delayMins > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 font-bold">
+                      +{delta.delayMins}m
+                    </span>
+                  )}
+                  {delta.statusPill === 'Rerouted' && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-300 font-bold">
+                      Rerouted
+                    </span>
+                  )}
+                  {delta.statusPill === 'Curtailed' && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 font-bold">
+                      Curtailed
+                    </span>
+                  )}
+                  {!delta.hasChange && (
+                    <span className="font-semibold text-slate-500">Unchanged</span>
+                  )}
+                  <span className="text-slate-500 ml-auto">Exposure: {route.disruptionExposure}</span>
+                </div>
+                {delta.skippedStops.length > 0 && (
+                  <p className="text-[10px] font-semibold text-amber-900">
+                    Skipped: {delta.skippedStops.join(', ')}
+                  </p>
+                )}
+                <p className="text-[11px] text-slate-600 leading-snug">{route.tradeOff}</p>
               </div>
-              <div className="flex items-center justify-between text-[11px]">
-                <span className={`font-semibold ${route.delayMins > 0 ? 'text-amber-700' : 'text-emerald-700'}`}>
-                  {route.delayMins > 0 ? `+${route.delayMins}m delay` : 'No delay'}
-                </span>
-                <span className="text-slate-500">Exposure: {route.disruptionExposure}</span>
-              </div>
-              <p className="text-[11px] text-slate-600 leading-snug">{route.tradeOff}</p>
+            );
+          })}
+
+          {analysisResult.schedules.length > 0 && (
+            <div className="pt-3 border-t border-slate-200 space-y-2">
+              <h4 className="text-[10px] font-black text-slate-500 uppercase tracking-wider">Schedule Deltas</h4>
+              <ul className="space-y-1.5">
+                {analysisResult.schedules.map((row) => {
+                  const delta = getScheduleDelta(row);
+                  return (
+                    <li
+                      key={row.id}
+                      className={`p-2 rounded-xl border text-[11px] flex flex-wrap items-center justify-between gap-1.5 ${
+                        delta.hasChange
+                          ? 'bg-slate-50 border-slate-300 text-slate-800'
+                          : 'bg-slate-50/60 border-slate-200/70 text-slate-500 opacity-65'
+                      }`}
+                    >
+                      <span className="font-semibold truncate">{row.lineOrRoute}</span>
+                      <div className="flex flex-wrap items-center gap-1 shrink-0">
+                        {delta.durationDeltaMins > 0 && delta.baseDurationMins !== null && delta.adjustedDurationMins !== null ? (
+                          <>
+                            <span className="font-mono text-[10px] text-slate-500">{delta.baseDurationMins}m → {delta.adjustedDurationMins}m</span>
+                            <span className="px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold">
+                              +{delta.durationDeltaMins}m
+                            </span>
+                          </>
+                        ) : (
+                          <span className="font-mono text-[10px]">
+                            {delta.adjustedDurationMins !== null ? `${delta.adjustedDurationMins}m` : '—'}
+                          </span>
+                        )}
+                        {delta.statusPill === 'Cancelled' && (
+                          <span className="px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-300 text-[10px] font-bold">
+                            Cancelled
+                          </span>
+                        )}
+                        {delta.statusPill === 'Diverted' && (
+                          <span className="px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-300 text-[10px] font-bold">
+                            Diverted
+                          </span>
+                        )}
+                        {delta.statusPill === 'Curtailed' && (
+                          <span className="px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold">
+                            Curtailed
+                          </span>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
             </div>
-          ))}
+          )}
         </div>
       </section>
 
