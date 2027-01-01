@@ -1,6 +1,7 @@
 ﻿import { useEffect } from 'react';
 import { CORRIDOR_STATIONS } from '../data/mumbaiTransitData';
 import type { WeatherMode } from '../types/commute';
+import { setTabParam, viewFromSearch } from '../utils/workspaceTabUrl';
 
 export interface RouteQueryState {
   origin: string;
@@ -59,6 +60,7 @@ export function buildRouteShareUrl(
   if (destination) params.set('dest', destination);
   if (travelTime) params.set('time', travelTime);
   if (weatherMode) params.set('weather', weatherMode);
+  if (typeof window !== 'undefined') setTabParam(params, viewFromSearch(window.location.search));
 
   const baseUrl = typeof window === 'undefined'
     ? 'https://auramumbaicommute.vercel.app/'
@@ -75,17 +77,25 @@ export function useRouteQuerySync(
   weatherMode: WeatherMode
 ): void {
   useEffect(() => {
-    const params = new URLSearchParams();
-    if (origin) params.set('origin', origin);
-    if (destination) params.set('dest', destination);
-    if (validTime(travelTime)) params.set('time', travelTime.trim());
-    if (weatherModes.has(weatherMode)) params.set('weather', weatherMode);
-    const query = params.toString();
+    const syncUrl = () => {
+      const params = new URLSearchParams();
+      if (origin) params.set('origin', origin);
+      if (destination) params.set('dest', destination);
+      if (validTime(travelTime)) params.set('time', travelTime.trim());
+      if (weatherModes.has(weatherMode)) params.set('weather', weatherMode);
+      setTabParam(params, viewFromSearch(window.location.search));
+      const query = params.toString();
 
-    window.history.replaceState(
-      window.history.state,
-      '',
-      `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`
-    );
+      window.history.replaceState(
+        window.history.state,
+        '',
+        `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`
+      );
+    };
+
+    syncUrl();
+    // Back and Forward can bring back a URL with an older route.
+    window.addEventListener('popstate', syncUrl);
+    return () => window.removeEventListener('popstate', syncUrl);
   }, [origin, destination, travelTime, weatherMode]);
 }
