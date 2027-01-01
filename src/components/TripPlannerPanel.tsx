@@ -14,19 +14,16 @@ import {
   AlertTriangle,
   Copy,
   Check,
-  Printer
+  Printer,
+  Compass
 } from 'lucide-react';
- feat/frequent-stations-156
 import { CommuteModeFilter, ScheduleRow } from '../types/commute';
 import { STATION_OPTIONS } from '../utils/frequentStations';
 
 import { serviceWindow, CAUTION, FIRST, LAST } from '../engine/serviceWindow';
-import { CORRIDOR_STATIONS, formatClock, parseClock } from '../services/commuteAnalyzer';
-import { CommuteModeFilter, ScheduleRow } from '../types/commute';
- fix/57-swap-stations-direction
+import { formatClock, parseClock, normalizeTimeInput } from '../services/commuteAnalyzer';
 import { computeJourneyDirection } from '../utils/direction';
 
- main
 import { StationSelect } from './StationSelect';
 import { areSameStation } from '../utils/stationSelect';
 import { estimateCrowdComfort, type CrowdLevel } from '../utils/crowdComfort';
@@ -36,16 +33,15 @@ import { suggestDepartureShift } from '../utils/shiftSuggestion';
 import { normalizeClockInput } from '../utils/timeParser';
 import { SmartShiftCard } from './SmartShiftCard';
 import { analyzeTripTransfers } from '../engine/multiLegAnalyzer';
-import { formatClock, normalizeTimeInput } from '../services/commuteAnalyzer';
 import type { WeatherMode } from '../types/commute';
 import { useI18n } from '../i18n/I18nContext';
+import { suggestReturnTime } from '../utils/returnCommute';
 
 const CROWD_BADGE_CLASSES: Record<CrowdLevel, string> = {
   Low: 'bg-emerald-950/60 text-emerald-300 border-emerald-800',
   Moderate: 'bg-amber-950/60 text-amber-300 border-amber-800',
   High: 'bg-rose-950/60 text-rose-300 border-rose-800',
 };
- main
 
 interface TripPlannerPanelProps {
   origin: string;
@@ -99,6 +95,7 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
   const isMountedRef = useRef(true);
   const lastHandledStepNonceRef = useRef<number | null>(null);
   const chooseRideHeadingRef = useRef<HTMLSpanElement | null>(null);
+  const focusReturnRideRef = useRef(false);
   const pendingShiftRef = useRef<{ time: string; oldSchedules: ScheduleRow[] } | null>(null);
 
   useEffect(() => {
@@ -159,52 +156,33 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
   };
   const isSameStation = areSameStation(origin, destination);
   const isTimeFormatValid = normalizeClockInput(travelTime) !== null;
+  const returnTime = suggestReturnTime(travelTime);
 
- feat/96-last-train-feasibility
+  useEffect(() => {
+    if (plannerStep !== 2 || !focusReturnRideRef.current) return;
+    focusReturnRideRef.current = false;
+    const heading = chooseRideHeadingRef.current;
+    heading?.focus({ preventScroll: true });
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    heading?.scrollIntoView?.({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
+  }, [plannerStep]);
+
+  const planReturnCommute = () => {
+    if (!returnTime || isSameStation) return;
+    pendingShiftRef.current = null;
+    focusReturnRideRef.current = true;
+    onSwapStations();
+    setTravelTime(returnTime);
+    setStationValidationError(false);
+    setPlannerStep(2);
+  };
+
   const currentSliderMin = parseClock(travelTime) ?? 750;
-
-  const timeToSliderVal = (tStr: string): number => {
-    const clean = tStr.trim().toUpperCase();
-    const isPM = clean.includes('PM');
-    const isAM = clean.includes('AM');
-    const timeOnly = clean.replace(/AM|PM/g, '').trim();
-    const parts = timeOnly.split(':');
-    if (parts.length < 2) return 750;
-    let h = parseInt(parts[0], 10);
-    const m = parseInt(parts[1], 10);
-    if (!Number.isFinite(h) || !Number.isFinite(m)) return 750;
-    if (isPM && h < 12) h += 12;
-    if (isAM && h === 12) h = 0;
-    return h * 60 + m;
-  };
-
-  const sliderValToTime = (val: number): string => {
-    const h24 = Math.floor(val / 60);
-    const m = val % 60;
-    const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
-    const ampm = h24 >= 12 ? 'PM' : 'AM';
-    return `${String(h12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${ampm}`;
-  };
-
-  const currentSliderMin = timeToSliderVal(travelTime);
- fix/57-swap-stations-direction
   const journeyDirection = computeJourneyDirection(origin, destination);
-  const stationOptions = [...new Set(Object.values(CORRIDOR_STATIONS).flat())];
 
   const isLateNight = currentSliderMin >= 1425 || currentSliderMin <= 30; // 23:45 to 00:30
- main
 
- feat/frequent-stations-156
 
-  const stationOptions = [
-  ...new Set([
-    ...Object.values(CORRIDOR_STATIONS).flat(),
-    'BKC',
-    'Lokmanya Tilak Terminus',
-  ]),
-];
- main
- main
   const detectNearestStation = () => {
     if (!navigator.geolocation) { window.alert(t('planner.errors.geolocationUnavailable')); return; }
     navigator.geolocation.getCurrentPosition(({ coords }) => {
@@ -407,10 +385,8 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
               className="grid grid-cols-1 sm:grid-cols-[1fr,auto,1fr] gap-3 items-center"
             >
               <div>
- fix/station-autocomplete-outside-click
 
                 <label htmlFor="trip-origin" className="block text-xs font-semibold text-slate-400 mb-1">{t('planner.fields.originLabel')}</label>
- main
                 <StationSelect
                   id="trip-origin"
                   label="Origin Station"
@@ -438,10 +414,8 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
               </div>
 
               <div>
- fix/station-autocomplete-outside-click
 
                 <label htmlFor="trip-destination" className="block text-xs font-semibold text-slate-400 mb-1">{t('planner.fields.destinationLabel')}</label>
- main
                 <StationSelect
                   id="trip-destination"
                   label="Destination Station"
@@ -504,15 +478,9 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
 
             {/* Interactive Time Controls */}
             <div className="p-4 rounded-2xl bg-[#0b0f19] border border-slate-800 space-y-3">
- feat/96-last-train-feasibility
-              <div className="flex flex-wrap items-center justify-between gap-1 text-xs font-bold text-slate-200">
-                <span className="flex items-center space-x-1.5"><Clock className="w-4 h-4 text-indigo-400" /><span>Departure Time: {travelTime}</span></span>
-                <span className="text-slate-400 font-mono text-[11px]">Active Window: {exactWindowText}</span>
-
               <div className="flex items-center justify-between text-xs font-bold text-slate-200">
                 <span className="flex items-center space-x-1.5"><Clock className="w-4 h-4 text-indigo-400" /><span>{t('planner.fields.departureTime', { time: travelTime })}</span></span>
                 <span className="text-slate-400 font-mono text-[11px]">{t('planner.fields.activeWindow', { window: exactWindowText })}</span>
- main
               </div>
 
               <input
@@ -581,7 +549,6 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
               <button onClick={() => setPlannerStep(1)} className="text-xs text-indigo-400 font-bold hover:underline">{t('planner.actions.backToStep1')}</button>
             </div>
 
- feat/96-last-train-feasibility
 
             {/* First/Last Train Risk Warning Banner if late night */}
             {isLateNight && (
@@ -598,7 +565,6 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
               <SmartShiftCard travelTime={travelTime} suggestion={shiftSuggestion} onShift={handleShiftDeparture} />
             )}
 
- main
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               {candidateSchedules.slice(0, 3).map((sch) => {
                 const isSelected = ride?.id === sch.id;
@@ -695,11 +661,7 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
             <p className="text-[10px] text-slate-400 leading-relaxed">{t('planner.step2.crowdDisclaimer')}</p>
 
             <button
- feat/96-last-train-feasibility
-              onClick={() => { setPlannerStep(3); onLockPlan(); }}
-
               onClick={handleLockPlan}
- main
               className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:opacity-95 text-white font-bold text-xs shadow-lg transition-all flex items-center justify-center space-x-2"
             >
               <CheckCircle2 className="w-4 h-4" />
@@ -721,11 +683,6 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
                 {t('planner.step3.lockedDescriptionPrefix')}<strong className="text-white">{origin} → {destination} {t('planner.step3.atTime')} {travelTime}</strong>{t('planner.step3.lockedDescriptionSuffix')}
               </p>
             </div>
- feat/96-last-train-feasibility
-            <h3 className="text-base font-black text-white">Trip Plan Locked Successfully!</h3>
-            <p className="text-xs text-slate-300 max-w-md mx-auto">
-              Your active trip (<strong className="text-white">{origin} → {destination} at {travelTime}</strong>) has been synchronized across the Interactive Map, Live Schedules, and Disruption Diff Simulator.
-            </p>
             {ride && (
               <div className="max-w-md mx-auto p-3 rounded-2xl bg-[#0b0f19] border border-slate-800 text-xs flex items-center justify-between gap-2 text-left">
                 <div>
@@ -734,6 +691,9 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
                 </div>
                 <span className="px-2 py-0.5 rounded-full bg-indigo-950/80 text-indigo-300 border border-indigo-800 text-[10px] font-black shrink-0">
                   {ride.status}
+                </span>
+              </div>
+            )}
 
             {transferPlan?.transferDetails.length ? (
               <section
@@ -820,7 +780,6 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
               {selectedTrip && (
                 <span className="px-2.5 py-1 rounded-full border border-slate-300 bg-[#f8fafc] text-[#0f172a] text-[11px] font-semibold tracking-wide shrink-0 mt-1">
                   {selectedTrip.status}
- main
                 </span>
               )}
             </header>
@@ -1013,6 +972,15 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
             </footer>
 
             <div className="pt-4 flex flex-wrap items-center justify-center gap-3 print:hidden">
+              <button
+                type="button"
+                onClick={planReturnCommute}
+                disabled={!returnTime || isSameStation}
+                className="py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-bold text-xs inline-flex items-center gap-1.5"
+              >
+                <ArrowRightLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                {t('planner.actions.planReturn')}
+              </button>
               <button
                 type="button"
                 onClick={() => setPlannerStep(1)}
