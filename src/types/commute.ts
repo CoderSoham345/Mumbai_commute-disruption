@@ -181,6 +181,22 @@ export interface StationAccessAdvisory {
   source: 'curated-demo';
 }
 
+export type StepFreeAccessStatus =
+  | 'accessible'
+  | 'partial'
+  | 'unavailable'
+  | 'unknown';
+
+export interface StepFreeAccessGuidance {
+  station: string;
+  role: 'Origin' | 'Destination' | 'Transfer';
+  status: StepFreeAccessStatus;
+  note: string;
+  source?: string;
+  sourceUrl?: string;
+  lastVerified?: string;
+}
+
 export interface AnalyzeApiError {
   status: number | null;
   kind: 'validation' | 'rate-limit' | 'server' | 'malformed' | 'network';
@@ -190,6 +206,8 @@ export interface AnalyzeApiError {
 
 export interface AnalysisResult {
     stationAccessAdvisories?: StationAccessAdvisory[];
+  /** Curated step-free station information for the origin, destination, and transfer hubs. */
+  stepFreeAccess?: StepFreeAccessGuidance[];
 verdict: VerdictLevel;
   estimatedDelay: string;
   matchedCount: number;
