@@ -62,7 +62,30 @@ export function estimateCrowdComfort(
   const direction = inferRailDirection(origin, destination);
   const mins = normalizeTimeInput(schedule.adjustedDeparture);
 
-  const serviceNote = schedule.trainType ? ` (${schedule.trainType})` : '';
+  return estimateAt(mins, direction, schedule.trainType);
+}
+
+export function estimateCrowdTrend(
+  schedule: Pick<ScheduleRow, 'mode' | 'adjustedDeparture' | 'trainType'>,
+  origin: string,
+  destination: string,
+) {
+  if (schedule.mode !== 'Train') return null;
+  const mins = normalizeTimeInput(schedule.adjustedDeparture);
+  if (mins === null) return null;
+
+  const direction = inferRailDirection(origin, destination);
+  const levelAt = (offset: number) =>
+    estimateAt((mins + offset + 1440) % 1440, direction, schedule.trainType).level;
+  return [levelAt(-30), levelAt(0), levelAt(30)] as const;
+}
+
+function estimateAt(
+  mins: number | null,
+  direction: RailDirection,
+  trainType: ScheduleRow['trainType'],
+): CrowdComfortEstimate {
+  const serviceNote = trainType ? ` (${trainType})` : '';
 
   if (mins === null) {
     return {

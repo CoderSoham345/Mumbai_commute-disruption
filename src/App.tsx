@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { addStationAnalysis, frequentStations, loadStationCounts } from './utils/frequentStations';
 import React, { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import { getInitialRouteState, useRouteQuerySync } from './hooks/useRouteQuerySync';
 import { useDocumentMeta } from './hooks/useDocumentMeta';
@@ -21,8 +22,22 @@ import { formatDebugSnapshotJson } from './utils/debugSnapshot';
 import { workspaceShortcut } from './utils/workspaceAccessibility';
 import { routeStatus } from './utils/routeStatus';
 import { areSameStation } from './utils/stationSelect';
+import {
+  createDefaultPlannerSnapshot,
+  PlannerSnapshot,
+  UNDO_TOAST_DURATION_MS,
+} from './utils/workbenchReset';
 import { OverviewWorkbench } from './components/OverviewWorkbench';
 import { ErrorBoundary } from './components/ErrorBoundary';
+ feat/207-pwa-install
+import { InstallBanner } from './components/InstallBanner';
+
+ feat/131-smart-shift-suggestion
+import { UndoToast } from './components/UndoToast';
+
+ main
+import { I18nProvider, useI18n } from './i18n/I18nContext';
+ main
 
 // Secondary tabs load on first visit; the Route Workbench stays in the main bundle.
 const TransitMapView = lazy(() => import('./components/TransitMapView').then((m) => ({ default: m.TransitMapView })));
@@ -30,26 +45,34 @@ const SchedulesView = lazy(() => import('./components/SchedulesView').then((m) =
 const DiffSimulatorView = lazy(() => import('./components/DiffSimulatorView').then((m) => ({ default: m.DiffSimulatorView })));
 const StatusPingView = lazy(() => import('./components/StatusPingView').then((m) => ({ default: m.StatusPingView })));
 
-const tabSkeleton = (
-  <div role="status" className="rounded-3xl border border-white/10 bg-white/5 backdrop-blur-md p-8 space-y-4 motion-safe:animate-pulse">
-    <span className="sr-only">Loading view…</span>
-    <div className="h-6 w-1/3 rounded-xl bg-white/10" />
-    <div className="h-64 rounded-2xl bg-white/10" />
-  </div>
-);
-
 export default function App() {
+  return (
+    <I18nProvider>
+      <AppShell />
+    </I18nProvider>
+  );
+}
+
+function AppShell() {
+  const { t } = useI18n();
   const [activeView, setActiveView] = useState<number>(1);
   const [debugCopied, setDebugCopied] = useState(false);
 
   const [initialRoute] = useState(getInitialRouteState);
   const [origin, setOrigin] = useState(initialRoute.origin);
   const [destination, setDestination] = useState(initialRoute.destination);
+  const [stationCounts, setStationCounts] = useState(loadStationCounts);
+  const lastAnalyzedRoute = useRef([initialRoute.origin, initialRoute.destination]);
   const [announcement, setAnnouncement] = useState('');
   const [travelTime, setTravelTime] = useState(initialRoute.travelTime);
+ feat/url-state-sync-share-button
+  const [weatherMode, setWeatherMode] = useState<WeatherMode>(initialRoute.weatherMode);
+  useRouteQuerySync(origin, destination, travelTime, weatherMode);
+
   useRouteQuerySync(origin, destination, travelTime);
   useDocumentMeta(origin, destination, travelTime);
   const [weatherMode, setWeatherMode] = useState<WeatherMode>('normal');
+ main
   const latestRequest = useRef(0);
   const shouldScrollResultsRef = useRef(false);
   const [resultsFocusTrigger, setResultsFocusTrigger] = useState(0);
@@ -76,11 +99,13 @@ export default function App() {
   const [selectedTrip, setSelectedTrip] = useState<ScheduleRow | null>(null);
   const [plannerStepRequest, setPlannerStepRequest] = useState<{ step: number; nonce: number } | null>(null);
   const plannerStepNonceRef = useRef(0);
+  const [undoSnapshot, setUndoSnapshot] = useState<PlannerSnapshot | null>(null);
+  const undoTimerRef = useRef<number | null>(null);
 
   const handleSwapStations = () => {
     setOrigin(destination);
     setDestination(origin);
-    setAnnouncement(`Stations swapped. Origin: ${destination}. Destination: ${origin}.`);
+    setAnnouncement(t('app.announcements.stationsSwapped', { origin: destination, destination: origin }));
   };
 
   useEffect(() => {
@@ -100,7 +125,13 @@ export default function App() {
   }, [origin, destination]);
 
   const messageTimer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(messageTimer.current), []);
+  useEffect(() => () => {
+    window.clearTimeout(messageTimer.current);
+    if (undoTimerRef.current !== null) {
+      window.clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+  }, []);
 
   const announce = (message: string, explicit = false) => {
     window.clearTimeout(messageTimer.current);
@@ -139,6 +170,11 @@ export default function App() {
       });
       if (controller.signal.aborted || request !== latestRequest.current) return;
       setAnalysisResult(res);
+      const [lastOrigin, lastDestination] = lastAnalyzedRoute.current;
+      if (focusResults || origin !== lastOrigin || destination !== lastDestination) {
+        setStationCounts(addStationAnalysis(stationCounts, [origin, destination]));
+        lastAnalyzedRoute.current = [origin, destination];
+      }
       announce(routeStatus(res), shouldScrollResultsRef.current);
       if (shouldScrollResultsRef.current) {
         shouldScrollResultsRef.current = false;
@@ -154,7 +190,7 @@ export default function App() {
     } catch (err) {
       if (controller.signal.aborted || request !== latestRequest.current) return;
       shouldScrollResultsRef.current = false;
-      announce('Route analysis failed. Please try again.', true);
+      announce(t('app.announcements.analysisFailed'), true);
       console.error(err);
     } finally {
       if (activeRequestRef.current === controller) {
@@ -203,20 +239,78 @@ export default function App() {
     setActiveView(1);
   };
 
+  const clearUndoToast = () => {
+    if (undoTimerRef.current !== null) {
+      window.clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+    setUndoSnapshot(null);
+  };
+
+  const applyPlannerSnapshot = (snapshot: PlannerSnapshot) => {
+    setOrigin(snapshot.origin);
+    setDestination(snapshot.destination);
+    setTravelTime(snapshot.travelTime);
+    setBufferMinutes(snapshot.bufferMinutes);
+    setModeFilter(snapshot.modeFilter);
+    setRawAdvisoriesText(snapshot.rawAdvisoriesText);
+    setWeatherMode(snapshot.weatherMode);
+    setSelectedTimeShift(snapshot.selectedTimeShift);
+    setSelectedTrip(snapshot.selectedTrip);
+  };
+
   const handleResetPlanner = () => {
-    setOrigin('Bhandup');
-    setDestination('CSMT');
-    setTravelTime('12:30 PM');
-    setBufferMinutes(30);
-    setModeFilter('All');
-    setRawAdvisoriesText(SUNDAY_MEGA_BLOCK_PACK);
-    setWeatherMode('normal');
-    setSelectedTimeShift(null);
-    setSelectedTrip(null);
+    clearUndoToast();
+    applyPlannerSnapshot(createDefaultPlannerSnapshot(SUNDAY_MEGA_BLOCK_PACK));
     setPlannerStepRequest(null);
     setActiveView(1);
-    setAnnouncement('Planner reset to default Route Workbench.');
+    setAnnouncement(t('app.announcements.plannerReset'));
   };
+
+ feat/131-smart-shift-suggestion
+  const handleResetWorkbench = () => {
+    const previousState: PlannerSnapshot = {
+      origin,
+      destination,
+      travelTime,
+      bufferMinutes,
+      modeFilter,
+      weatherMode,
+      rawAdvisoriesText,
+      selectedTimeShift,
+      selectedTrip,
+    };
+
+    if (undoTimerRef.current !== null) {
+      window.clearTimeout(undoTimerRef.current);
+    }
+
+    applyPlannerSnapshot(createDefaultPlannerSnapshot(SUNDAY_MEGA_BLOCK_PACK));
+    setPlannerStepRequest(null);
+    setUndoSnapshot(previousState);
+    announce('Workbench reset to defaults. Undo available for 5 seconds.', true);
+
+    undoTimerRef.current = window.setTimeout(() => {
+      setUndoSnapshot(null);
+      undoTimerRef.current = null;
+    }, UNDO_TOAST_DURATION_MS);
+  };
+
+  const handleUndoReset = () => {
+    if (!undoSnapshot) return;
+    applyPlannerSnapshot(undoSnapshot);
+    clearUndoToast();
+    announce('Previous workbench state restored.', true);
+  };
+
+  const localizedTabSkeleton = (
+    <div role="status" className="rounded-3xl border border-white/10 bg-white/5 backdrop-blur-md p-8 space-y-4 motion-safe:animate-pulse">
+      <span className="sr-only">{t('app.loadingView')}</span>
+      <div className="h-6 w-1/3 rounded-xl bg-white/10" />
+      <div className="h-64 rounded-2xl bg-white/10" />
+    </div>
+  );
+ main
 
   return (
       <div className="min-h-screen bg-[#0b0f19] text-slate-100 antialiased font-sans pb-24 selection:bg-indigo-500 selection:text-white print:min-h-0 print:bg-white print:text-slate-900 print:pb-0">
@@ -248,11 +342,11 @@ export default function App() {
         {showApiSettings && (
           <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4 print:hidden">
             <div className="bg-[#111827] text-slate-100 p-6 rounded-3xl max-w-md w-full border border-slate-800 shadow-2xl space-y-4">
-              <h3 className="text-base font-bold text-white">Configure Backend API</h3>
-              <p className="text-xs text-slate-400">Connect to your FastAPI or Node backend endpoint for real-time diff analysis (optional; 100% client-first mode is fully active).</p>
+              <h3 className="text-base font-bold text-white">{t('app.apiSettings.title')}</h3>
+              <p className="text-xs text-slate-400">{t('app.apiSettings.description')}</p>
               
               <div className="space-y-2">
-                <label className="block text-xs font-semibold text-slate-300">Backend URL:</label>
+                <label className="block text-xs font-semibold text-slate-300">{t('app.apiSettings.urlLabel')}</label>
                 <input
                   type="text"
                   value={backendBaseUrl}
@@ -268,7 +362,7 @@ export default function App() {
                   onChange={(e) => setUseBackend(e.target.checked)}
                   className="rounded bg-slate-800 border-slate-700 text-indigo-600 w-4 h-4"
                 />
-                <span className="text-xs text-slate-300">Enable Optional Backend API Integration</span>
+                <span className="text-xs text-slate-300">{t('app.apiSettings.enableLabel')}</span>
               </div>
 
               <div className="pt-2 flex items-center justify-between">
@@ -276,13 +370,13 @@ export default function App() {
                   onClick={handleTestConnection}
                   className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-md"
                 >
-                  Test Connection ({connectionStatus})
+                  {t('app.apiSettings.testConnection', { status: t(`app.apiSettings.status.${connectionStatus}`) })}
                 </button>
                 <button
                   onClick={() => setShowApiSettings(false)}
                   className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-bold"
                 >
-                  Close
+                  {t('app.apiSettings.close')}
                 </button>
               </div>
             </div>
@@ -294,7 +388,7 @@ export default function App() {
         {/* Main View Container */}
         <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 print:max-w-none print:mx-0 print:px-0 print:pt-0">
           <ErrorBoundary resetKey={activeView} onReset={handleResetPlanner}>
-          <Suspense fallback={tabSkeleton}>
+          <Suspense fallback={localizedTabSkeleton}>
           <section id="workspace-panel-1" role="tabpanel" aria-labelledby="workspace-tab-1" tabIndex={0} hidden={activeView !== 1}>
           {activeView === 1 && (
             <OverviewWorkbench
@@ -303,6 +397,7 @@ export default function App() {
               destination={destination}
               setDestination={setDestination}
               onSwapStations={handleSwapStations}
+              frequentStations={frequentStations(stationCounts)}
               travelTime={travelTime}
               setTravelTime={setTravelTime}
               bufferMinutes={bufferMinutes}
@@ -317,6 +412,7 @@ export default function App() {
               resultsFocusTrigger={resultsFocusTrigger}
               weatherMode={weatherMode}
               setWeatherMode={setWeatherMode}
+              onResetWorkbench={handleResetWorkbench}
               onJumpView={(v) => setActiveView(v)}
               selectedTrip={selectedTrip}
               onSelectTrip={(trip) => { setSelectedTrip(trip); setTravelTime(trip.adjustedDeparture); }}
@@ -343,7 +439,7 @@ export default function App() {
           <section id="workspace-panel-3" role="tabpanel" aria-labelledby="workspace-tab-3" tabIndex={0} hidden={activeView !== 3}>
           {activeView === 3 && (
             <SchedulesView
-              onFiltersReset={() => announce('Schedule filters cleared.', true)}
+              onFiltersReset={() => announce(t('app.announcements.scheduleFiltersCleared'), true)}
               schedules={analysisResult?.schedules || []}
               origin={origin}
               destination={destination}
@@ -356,7 +452,7 @@ export default function App() {
           <section id="workspace-panel-4" role="tabpanel" aria-labelledby="workspace-tab-4" tabIndex={0} hidden={activeView !== 4}>
           {activeView === 4 && analysisResult && (
             <DiffSimulatorView
-              onFiltersReset={() => announce('Disruption filters reset.', true)}
+              onFiltersReset={() => announce(t('app.announcements.disruptionFiltersReset'), true)}
               analysisResult={analysisResult}
               selectedTimeShift={selectedTimeShift}
               onSelectTimeShift={(shift) => setSelectedTimeShift(shift)}
@@ -383,10 +479,12 @@ export default function App() {
           </ErrorBoundary>
         </main>
 
+        <InstallBanner />
+
         <footer className="max-w-[1440px] w-full mx-auto px-6 pb-6 flex items-center justify-end gap-3 text-xs text-slate-500 print:hidden">
           {debugCopied && (
             <span role="status" className="font-semibold text-emerald-700">
-              Copied!
+              {t('app.copied')}
             </span>
           )}
           <button
@@ -412,9 +510,17 @@ export default function App() {
             }}
             className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50"
           >
-            Copy Debug State
+            {t('app.copyDebugState')}
           </button>
         </footer>
+
+        {undoSnapshot && (
+          <UndoToast
+            message="Workbench reset to defaults."
+            onUndo={handleUndoReset}
+            onDismiss={clearUndoToast}
+          />
+        )}
       </div>
   );
 }

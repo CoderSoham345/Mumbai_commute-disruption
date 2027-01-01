@@ -1,0 +1,205 @@
+{
+  "app": {
+    "loadingView": "दृश्य लोड होत आहे…",
+    "copyDebugState": "डीबग स्थिती कॉपी करा",
+    "copied": "कॉपी केले!",
+    "announcements": {
+      "stationsSwapped": "स्थानके बदलली. प्रारंभ: {{origin}}. गंतव्य: {{destination}}.",
+      "analysisFailed": "मार्ग विश्लेषण अयशस्वी झाले. कृपया पुन्हा प्रयत्न करा.",
+      "plannerReset": "प्लॅनर डीफॉल्ट रूट वर्कबेंचवर रीसेट केला.",
+      "scheduleFiltersCleared": "वेळापत्रक फिल्टर साफ केले.",
+      "disruptionFiltersReset": "व्यत्यय फिल्टर रीसेट केले."
+    },
+    "apiSettings": {
+      "title": "बॅकएंड API कॉन्फिगर करा",
+      "description": "रिअल-टाइम फरक विश्लेषणासाठी तुमच्या FastAPI किंवा Node बॅकएंड एंडपॉइंटशी जोडा (ऐच्छिक; 100% क्लायंट-फर्स्ट मोड पूर्णपणे सक्रिय आहे).",
+      "urlLabel": "बॅकएंड URL:",
+      "enableLabel": "ऐच्छिक बॅकएंड API एकत्रीकरण सुरू करा",
+      "testConnection": "कनेक्शन तपासा ({{status}})",
+      "close": "बंद करा",
+      "status": {
+        "idle": "निष्क्रिय",
+        "checking": "तपासत आहे",
+        "connected": "जोडले गेले",
+        "offline": "ऑफलाइन"
+      }
+    }
+  },
+  "install": {
+    "title": "AURA इन्स्टॉल करा",
+    "description": "होम स्क्रीनवरून थेट व्यत्ययांची माहिती पाहा.",
+    "action": "इन्स्टॉल करा",
+    "dismiss": "आता नको"
+  },
+  "language": {
+    "switcherLabel": "भाषा निवड",
+    "en": "EN",
+    "mr": "मराठी",
+    "hi": "हिंदी"
+  },
+  "navbar": {
+    "brandTitle": "AURA COMMUTE INTELLIGENCE",
+    "brandSubtitle": "मुंबई प्रवास व्यत्यय फरक आणि पर्यायी मार्ग सिम्युलेटर",
+    "workspaceViewsAria": "वर्कस्पेस दृश्ये",
+    "tabs": {
+      "workbench": "रूट वर्कबेंच",
+      "map": "परस्परसंवादी नकाशा",
+      "schedules": "थेट वेळापत्रक",
+      "diff": "व्यत्यय फरक आणि सिम्युलेटर",
+      "ping": "स्टेटस पिंग स्टुडिओ"
+    },
+    "statusAllActive": "सर्व मार्ग सुरू",
+    "statusWithAdvisory": "सर्व मार्ग सुरू | {{count}} सूचना",
+    "statusWithAdvisories": "सर्व मार्ग सुरू | {{count}} सूचना",
+    "exportShare": "निर्यात / शेअर",
+    "linkCopied": "लिंक कॉपी केली!",
+    "exportShareTitle": "सध्याच्या मार्ग पॅरामीटर्ससह शेअर करण्यायोग्य लिंक कॉपी करा",
+    "apiSettingsAria": "बॅकएंड API कॉन्फिगर करा",
+    "apiSettingsTitle": "API सेटिंग्ज"
+  },
+  "workbench": {
+    "sectionTitle": "प्रवास नियोजक आणि वेळ निवडक",
+    "advisoryHubTitle": "बुद्धिमान सूचना केंद्र",
+    "quickPacks": {
+      "sundayMegaBlock": "रविवार मेगा-ब्लॉक चाचणी",
+      "morningRush": "सकाळची गर्दीची वेळ",
+      "bestFeeder": "बेस्ट फीडर प्रवास"
+    },
+    "savedTrips": {
+      "label": "जतन केलेले प्रवास:",
+      "saveCurrent": "+ सध्याचा जतन करा",
+      "presetPlaceholder": "प्रीसेट नाव...",
+      "save": "जतन करा",
+      "cancel": "रद्द करा",
+      "deletePresetAria": "प्रीसेट {{label}} हटवा"
+    },
+    "weather": {
+      "title": "पावसाळा / हवामान मोड",
+      "ariaLabel": "पावसाळा हवामान मोड",
+      "helpNormal": "कोरड्या हवामानाची डीफॉल्ट सेटिंग.",
+      "helpLight": "हलका पाऊस: कमी विलंब गुणक.",
+      "helpHeavy": "मुसळधार पाऊस / पाणी साचणे: पूर्ण कॉरिडॉर विलंब गुणक.",
+      "normal": "सामान्य",
+      "lightRain": "हलका पाऊस",
+      "heavyRain": "मुसळधार पाऊस",
+      "waterloggingHub": "{{station}}: पाणी साचणारे केंद्र",
+      "waterloggingHubWithBuffer": "{{station}}: पाणी साचणारे केंद्र (+{{mins}} मि)"
+    },
+    "advisory": {
+      "title": "कच्ची सूचना इनपुट आणि नमुना पॅक्स",
+      "subtitle": "सूचना पेस्ट करा किंवा नमुना पॅक्स लोड करा",
+      "sundayPack": "रविवार मेगा-ब्लॉक पॅक",
+      "weekdayPack": "आठवड्यातील गर्दीचा विलंब",
+      "monsoonPack": "पावसाळी पाणी साचण्याची सूचना",
+      "runAnalysis": "पूर्ण फरक विश्लेषण चालवा",
+      "analyzing": "विश्लेषण सुरू आहे..."
+    },
+    "impact": {
+      "title": "रिअल-टाइम परिणाम सारांश",
+      "retry": "पुन्हा प्रयत्न करा",
+      "retrying": "पुन्हा प्रयत्न करत आहे...",
+      "centralSlow": "मध्य रेल्वे धीमी: {{delay}}",
+      "centralFast": "मध्य रेल्वे जलद: धीम्या मार्गावर वळवली",
+      "alternateSuggested": "पर्याय सुचवला: {{origin}} पासून बेस्ट बस फीडर",
+      "viewSimulator": "व्यत्यय फरक आणि सिम्युलेटर पहा"
+    }
+  },
+  "planner": {
+    "steps": {
+      "step1": "1. कुठे आणि केव्हा",
+      "step2": "2. तुमचा प्रवास निवडा",
+      "step3": "3. समायोजित करून योजना लॉक करा"
+    },
+    "fields": {
+      "originLabel": "प्रारंभ स्थानक",
+      "destinationLabel": "गंतव्य स्थानक",
+      "detectNearest": "जवळचे स्थानक शोधा",
+      "swapAria": "प्रारंभ आणि गंतव्य स्थानके बदला (Alt+S)",
+      "swapTitle": "प्रारंभ आणि गंतव्य स्थानके बदला",
+      "transitMode": "प्रवासाचे माध्यम",
+      "modeAll": "सर्व सेवा (लोकल + बेस्ट)",
+      "modeTrain": "फक्त उपनगरीय लोकल",
+      "modeBest": "फक्त बेस्ट बस",
+      "bufferWindow": "बफर कालावधी",
+      "bufferMins": "±{{mins}} मिनिटे",
+      "departureTime": "निघण्याची वेळ: {{time}}",
+      "activeWindow": "सक्रिय कालावधी: {{window}}",
+      "rushPreset": "08:45 AM गर्दी",
+      "sundayPreset": "12:30 PM रविवार",
+      "peakPreset": "06:15 PM पीक",
+      "stationPlaceholder": "स्थानक निवडा किंवा शोधा...",
+      "clearSearchAria": "स्थानक शोध साफ करा",
+      "clearSearchTitle": "शोध साफ करा",
+      "toggleListAria": "स्थानक यादी उघडा किंवा बंद करा",
+      "stationsListboxAria": "स्थानके",
+      "noStationsFound": "जुळणारी स्थानके आढळली नाहीत",
+      "frequentStations": "वारंवार निवडलेली स्थानके",
+      "matchedAlias": "जुळले: {{alias}}"
+    },
+    "errors": {
+      "sameStation": "प्रारंभ आणि गंतव्य स्थानके वेगवेगळी असली पाहिजेत.",
+      "invalidTimeFormat": "निघण्याच्या वेळेचे स्वरूप चुकीचे दिसत आहे. HH:MM AM/PM वापरा (उदा. 08:45 AM).",
+      "geolocationUnavailable": "या ब्राउझरमध्ये स्थान शोध उपलब्ध नाही.",
+      "geolocationFailed": "तुमचे स्थान वाचता आले नाही. ब्राउझरची लोकेशन परवानगी तपासा.",
+      "copyFailed": "आपोआप कॉपी करता आले नाही. कृपया मजकूर निवडून मॅन्युअली कॉपी करा."
+    },
+    "actions": {
+      "nextChooseRide": "पुढे: तुमचा प्रवास निवडा",
+      "backToStep1": "← कुठे आणि केव्हा वर परत जा",
+      "selectRoute": "मार्ग निवडा",
+      "selected": "निवडले",
+      "copySummary": "सारांश कॉपी करा",
+      "copied": "कॉपी केले!",
+      "copySummaryAria": "{{route}} साठी सारांश कॉपी करा",
+      "summaryCopiedAria": "{{route}} साठी सारांश कॉपी केला",
+      "lockPlan": "प्रवास योजना लॉक करा आणि सिम्युलेटर पहा",
+      "editParams": "प्रवास पॅरामीटर्स संपादित करा",
+      "printSavePdf": "प्रिंट करा / PDF म्हणून जतन करा"
+    },
+    "step2": {
+      "selectCandidate": "{{time}} साठी पर्यायी वेळ निवडा:",
+      "lateNightTitle": "पहिली / शेवटची लोकल धोक्याची सूचना",
+      "lateNightBody": "निवडलेली प्रवास वेळ ({{time}}) मध्यरात्रीच्या सीमेजवळ (23:45–00:30 IST) आहे. योजना लॉक करण्यापूर्वी शेवटची गाडी तपासा.",
+      "departureLabel": "निघण्याची वेळ:",
+      "durationLabel": "कालावधी:",
+      "mins": "{{mins}} मिनिटे",
+      "crowdDisclaimer": "गर्दीची पातळी ही पीक तास, दिशा आणि सेवा प्रकारावर आधारित अंदाजित माहिती आहे — थेट गर्दीचा डेटा नाही."
+    },
+    "step3": {
+      "lockedTitle": "प्रवास योजना यशस्वीरित्या लॉक केली!",
+      "lockedDescriptionPrefix": "तुमचा सक्रिय प्रवास (",
+      "lockedDescriptionSuffix": ") परस्परसंवादी नकाशा, थेट वेळापत्रक आणि व्यत्यय फरक सिम्युलेटरमध्ये समक्रमित केला गेला आहे.",
+      "atTime": "वाजता",
+      "printBrand": "AURA Commute Intelligence",
+      "printTitle": "प्रवास योजना",
+      "journeySummaryAria": "प्रवास सारांश",
+      "originHeading": "प्रारंभ",
+      "destinationHeading": "गंतव्य",
+      "plannedDeparture": "नियोजित निघण्याची वेळ",
+      "selectedServiceAria": "निवडलेल्या सेवेचा तपशील",
+      "departure": "निघण्याची वेळ",
+      "duration": "कालावधी",
+      "scheduled": "नियोजित {{value}}",
+      "frequency": "वारंवारता",
+      "platform": "फलाट",
+      "noteLabel": "टीप:",
+      "noServiceSelected": "कोणतीही विशिष्ट सेवा निवडलेली नाही. फक्त नियोजित प्रारंभ, गंतव्य आणि निघण्याची वेळ दाखवली आहे.",
+      "stopsTimelineAria": "थांब्यांची वेळरेषा",
+      "stopsHeading": "थांबे",
+      "offsetMin": "+{{mins}} मि",
+      "printFooterBrand": "AURA Commute Intelligence द्वारे तयार",
+      "printFooterDisclaimer": "वेळा आणि सेवेची स्थिती प्रिंट करतेवेळी उपलब्ध प्रवास विश्लेषणावर आधारित आहेत. प्रवासापूर्वी कृपया स्थानकावरील थेट घोषणा तपासा."
+    },
+    "smartShift": {
+      "ariaLabel": "स्मार्ट शिफ्ट सूचना",
+      "earlier": "-{{mins}} मि आधी",
+      "later": "+{{mins}} मि नंतर",
+      "heading": "स्मार्ट शिफ्ट सूचना: {{delta}}",
+      "leaveInstead": "{{current}} ऐवजी {{departure}} वाजता निघा",
+      "estimatedCrowd": "अंदाजित गर्दी:",
+      "toSrOnly": "ते",
+      "button": "वेळ बदला",
+      "buttonAria": "निघण्याची वेळ {{departure}} वर बदला"
+    }
+  }
+}

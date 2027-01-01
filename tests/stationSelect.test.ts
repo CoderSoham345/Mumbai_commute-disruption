@@ -251,3 +251,21 @@ test('StationSelect renders an accessible empty state when zero stations match',
   assert.match(markup, /aria-live="polite"/);
   assert.match(markup, /No matching stations found/);
 });
+
+test('StationSelect renders quick picks once, before the other keyboard options', () => {
+  const markup = renderToStaticMarkup(
+    React.createElement(StationSelect, {
+      id: 'trip-destination',
+      value: 'Bhandup',
+      options: SAMPLE_STATIONS,
+      quickPicks: ['Dadar', 'Thane', 'Dadar', 'Missing'],
+      onChange: () => {},
+      defaultOpen: true,
+    }),
+  );
+  assert.match(markup, /aria-activedescendant="trip-destination-option-0"/);
+  assert.ok(markup.indexOf('Frequent stations') < markup.indexOf('Dadar'));
+  assert.ok(markup.indexOf('Thane') < markup.indexOf('CSMT'));
+  assert.equal(markup.match(/>Dadar<\//g)?.length, 1);
+  assert.doesNotMatch(markup, /Missing/);
+});

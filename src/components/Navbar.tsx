@@ -3,11 +3,22 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Train, Settings2, User, Share2, Check } from 'lucide-react';
-import { AnalysisResult } from '../types/commute';
+import { AnalysisResult, WeatherMode } from '../types/commute';
 import { nextWorkspaceTab } from '../utils/workspaceAccessibility';
+ feat/url-state-sync-share-button
+import { COPY_ERROR_MESSAGE, copyTextToClipboard } from '../utils/clipboard';
+import { buildRouteShareUrl } from '../hooks/useRouteQuerySync';
+
+ fix/57-swap-stations-direction
+import { computeJourneyDirection } from '../utils/direction';
+
 import { copyTextToClipboard } from '../utils/clipboard';
+import { useI18n } from '../i18n/I18nContext';
+import { LanguageSwitcher } from './LanguageSwitcher';
+ main
+ main
 
 interface NavbarProps {
   activeView: number;
@@ -16,7 +27,7 @@ interface NavbarProps {
   origin: string;
   destination: string;
   travelTime: string;
-  weatherMode: string;
+  weatherMode: WeatherMode;
   onOpenSettings: () => void;
 }
 
@@ -30,7 +41,20 @@ export const Navbar: React.FC<NavbarProps> = ({
   weatherMode,
   onOpenSettings,
 }) => {
+  const { t } = useI18n();
   const [shareCopied, setShareCopied] = useState(false);
+  const [toastMessage, setToastMessage] = useState('');
+  const toastTimeoutRef = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (toastTimeoutRef.current !== null) window.clearTimeout(toastTimeoutRef.current);
+  }, []);
+
+  const showToast = (message: string) => {
+    setToastMessage(message);
+    if (toastTimeoutRef.current !== null) window.clearTimeout(toastTimeoutRef.current);
+    toastTimeoutRef.current = window.setTimeout(() => setToastMessage(''), 3000);
+  };
 
   const handleTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, current: number) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
@@ -41,34 +65,45 @@ export const Navbar: React.FC<NavbarProps> = ({
     document.getElementById(`workspace-tab-${nextId}`)?.focus();
   };
 
+  const journeyDirection = computeJourneyDirection(origin, destination);
+
   const views = [
-    { id: 1, label: 'Route Workbench' },
-    { id: 2, label: 'Interactive Map' },
-    { id: 3, label: 'Live Schedules' },
-    { id: 4, label: 'Disruption Diff & Simulator' },
-    { id: 5, label: 'Status Ping Studio' },
+    { id: 1, label: t('navbar.tabs.workbench') },
+    { id: 2, label: t('navbar.tabs.map') },
+    { id: 3, label: t('navbar.tabs.schedules') },
+    { id: 4, label: t('navbar.tabs.diff') },
+    { id: 5, label: t('navbar.tabs.ping') },
   ];
 
   const handleExportShare = async () => {
-    const params = new URLSearchParams({
-      origin,
-      dest: destination,
-      time: travelTime,
-      weather: weatherMode,
-    });
-    const url = `${window.location.origin}${window.location.pathname}?${params.toString()}`;
+    const url = buildRouteShareUrl(origin, destination, travelTime, weatherMode);
     const res = await copyTextToClipboard(url);
     if (res.ok) {
       setShareCopied(true);
+      showToast('Route link copied!');
       window.setTimeout(() => setShareCopied(false), 2500);
+    } else {
+      setShareCopied(false);
+      showToast(COPY_ERROR_MESSAGE);
     }
   };
 
   const advisoryCount = analysisResult ? analysisResult.matchedCount : 1;
-  const statusLabel = advisoryCount === 0 ? 'All Lines Active' : `All Lines Active | ${advisoryCount} Advisory`;
+  const statusLabel =
+    advisoryCount === 0
+      ? t('navbar.statusAllActive')
+      : t(
+          advisoryCount === 1 ? 'navbar.statusWithAdvisory' : 'navbar.statusWithAdvisories',
+          { count: advisoryCount },
+        );
 
   return (
     <header className="sticky top-0 z-50 bg-[#111827]/90 backdrop-blur-xl border-b border-slate-800/80 text-slate-100 shadow-2xl">
+      {toastMessage && (
+        <div role="status" aria-live="polite" className="fixed top-4 right-4 z-[60] rounded-xl border border-emerald-500/40 bg-emerald-950 px-4 py-3 text-sm font-semibold text-emerald-200 shadow-xl">
+          {toastMessage}
+        </div>
+      )}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
         {/* Branding */}
         <div className="flex items-center space-x-3">
@@ -77,15 +112,25 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
           <div>
             <div className="flex items-center space-x-2">
-              <h1 className="text-sm sm:text-base font-black tracking-tight text-white font-sans">AURA COMMUTE INTELLIGENCE</h1>
+              <h1 className="text-sm sm:text-base font-black tracking-tight text-white font-sans">{t('navbar.brandTitle')}</h1>
               <span className="px-1.5 py-0.5 rounded bg-gradient-to-r from-purple-500 to-pink-500 text-white font-black text-[9px] tracking-wider">AΠ</span>
             </div>
-            <p className="text-[11px] text-slate-400 font-medium">Mumbai Commute Disruption Diff & Reroute Simulator</p>
+            <p className="text-[11px] text-slate-400 font-medium">{t('navbar.brandSubtitle')}</p>
           </div>
         </div>
 
+ fix/57-swap-stations-direction
+        {/* Right-side status pills */}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center space-x-2 px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold">
+            <span>{origin} → {destination} · {journeyDirection.label} | {travelTime}</span>
+          </div>
+
         {/* Right-side status pills & controls */}
         <div className="flex flex-wrap items-center gap-2.5">
+          <LanguageSwitcher />
+ main
+
           <div className="flex items-center space-x-2 px-3 py-1.5 rounded-full bg-[#1f2937]/90 border border-slate-700 text-slate-300 text-xs font-semibold">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shadow-sm shadow-emerald-400/50" />
             <span className="text-emerald-400 font-bold">{statusLabel}</span>
@@ -100,17 +145,17 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             onClick={handleExportShare}
             className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold text-xs shadow-lg shadow-indigo-500/20 transition-all flex items-center space-x-1.5"
-            title="Copy shareable link with current route parameters"
+            title={t('navbar.exportShareTitle')}
           >
             {shareCopied ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Share2 className="w-3.5 h-3.5" />}
-            <span>{shareCopied ? 'Link Copied!' : 'Export / Share'}</span>
+            <span>{shareCopied ? t('navbar.linkCopied') : t('navbar.exportShare')}</span>
           </button>
 
           <button
             onClick={onOpenSettings}
-            aria-label="Configure backend API"
+            aria-label={t('navbar.apiSettingsAria')}
             className="p-2 rounded-xl text-slate-400 hover:bg-slate-800 hover:text-white border border-slate-700/80 transition-all bg-[#1f2937]/50"
-            title="API Settings"
+            title={t('navbar.apiSettingsTitle')}
           >
             <Settings2 className="w-4 h-4 text-indigo-400" />
           </button>
@@ -119,7 +164,11 @@ export const Navbar: React.FC<NavbarProps> = ({
 
       {/* Primary Navigation Ribbon (5 Dedicated Views with whitespace-nowrap) */}
       <div className="bg-[#0b0f19]/80 border-t border-slate-800/80 px-4 sm:px-6 lg:px-8">
-        <div role="tablist" aria-label="Workspace views" className="max-w-7xl mx-auto flex items-center space-x-2 overflow-x-auto py-2.5 scrollbar-none">
+ fix/issue-124-keyboard-focus-escape
+        <div role="tablist" aria-label="Workspace views" className="max-w-7xl mx-auto flex items-center space-x-2 overflow-x-auto px-1 py-2.5 scrollbar-none">
+
+        <div role="tablist" aria-label={t('navbar.workspaceViewsAria')} className="max-w-7xl mx-auto flex items-center space-x-2 overflow-x-auto py-2.5 scrollbar-none">
+ main
           {views.map((v) => {
             const isActive = activeView === v.id;
             return (

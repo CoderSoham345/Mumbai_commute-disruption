@@ -13,15 +13,29 @@ import { formatDiffSummary, getRouteOptionDelta, getScheduleDelta } from '../uti
 const CORRIDOR_FILTERS: CorridorType[] = ['Central', 'Western', 'Harbour', 'Trans-Harbour', 'BEST', 'General'];
 const SEVERITY_FILTERS: SeverityType[] = ['Block', 'Cancellation', 'Diversion', 'Delay', 'Maintenance', 'General'];
 
+export type AdvisoryImpact = 'High' | 'Medium' | 'Low';
+export type AdvisoryImpactFilter = 'All' | AdvisoryImpact;
+export const IMPACT_FILTERS: AdvisoryImpactFilter[] = ['All', 'High', 'Medium', 'Low'];
+
+export function getAdvisoryImpact(severity: SeverityType): AdvisoryImpact {
+  if (severity === 'Block' || severity === 'Cancellation') return 'High';
+  if (severity === 'Diversion' || severity === 'Delay') return 'Medium';
+  return 'Low';
+}
+
 export function filterMatchedAlerts(
   alerts: MatchedAdvisory[],
   corridors: CorridorType[],
   severities: SeverityType[],
+  impactFilter: AdvisoryImpactFilter = 'All',
+  highImpactOnly = false,
 ): MatchedAdvisory[] {
   return alerts.filter(
     (alert) =>
       (corridors.length === 0 || corridors.includes(alert.corridor)) &&
-      (severities.length === 0 || severities.includes(alert.severity)),
+      (severities.length === 0 || severities.includes(alert.severity)) &&
+        (impactFilter === 'All' || getAdvisoryImpact(alert.severity) === impactFilter) &&
+        (!highImpactOnly || getAdvisoryImpact(alert.severity) === 'High'),
   );
 }
 
@@ -48,6 +62,8 @@ export const DiffSimulatorView: React.FC<DiffSimulatorViewProps> = ({
   const [sliderVal, setSliderVal] = useState(50);
   const [selectedCorridors, setSelectedCorridors] = useState<CorridorType[]>([]);
   const [selectedSeverities, setSelectedSeverities] = useState<SeverityType[]>([]);
+  const [impactFilter, setImpactFilter] = useState<AdvisoryImpactFilter>('All');
+  const [highImpactOnly, setHighImpactOnly] = useState(false);
   const [diffCopied, setDiffCopied] = useState(false);
   const [diffCopyError, setDiffCopyError] = useState('');
   const copyTimerRef = useRef<number | null>(null);
@@ -97,8 +113,8 @@ export const DiffSimulatorView: React.FC<DiffSimulatorViewProps> = ({
   };
 
   const matchedAlerts = analysisResult.matchedAlerts;
-  const hasActiveFilters = selectedCorridors.length > 0 || selectedSeverities.length > 0;
-  const visibleAlerts = filterMatchedAlerts(matchedAlerts, selectedCorridors, selectedSeverities);
+  const hasActiveFilters = selectedCorridors.length > 0 || impactFilter !== 'All' || highImpactOnly || selectedSeverities.length > 0;
+  const visibleAlerts = filterMatchedAlerts(matchedAlerts, selectedCorridors, selectedSeverities, impactFilter, highImpactOnly);
 
   const toggleFilter = <T extends string>(current: T[], value: T, setter: React.Dispatch<React.SetStateAction<T[]>>) =>
     setter(current.includes(value) ? current.filter((item) => item !== value) : [...current, value]);
@@ -107,6 +123,8 @@ export const DiffSimulatorView: React.FC<DiffSimulatorViewProps> = ({
     onFiltersReset?.();
     setSelectedCorridors([]);
     setSelectedSeverities([]);
+    setImpactFilter('All');
+    setHighImpactOnly(false);
   };
 
   return (
@@ -150,7 +168,14 @@ export const DiffSimulatorView: React.FC<DiffSimulatorViewProps> = ({
               })}
             </div>
 
-            <div role="group" aria-label="Filter disruptions by severity" className="flex flex-wrap gap-1.5">
+            <div role="group" aria-label="Filter advisories by impact" className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Impact</span>
+            {IMPACT_FILTERS.map((impact) => (
+              <button key={impact} type="button" aria-pressed={impactFilter === impact} onClick={() => setImpactFilter(impact)} className={`px-2.5 py-1 rounded-full border text-[10px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${impactFilter === impact ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'}`}>{impact}</button>
+            ))}
+            <button type="button" aria-pressed={highImpactOnly} onClick={() => setHighImpactOnly((value) => !value)} className={`px-2.5 py-1 rounded-full border text-[10px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 ${highImpactOnly ? 'bg-red-600 border-red-600 text-white' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'}`}>High Impact Only</button>
+          </div>
+          <div role="group" aria-label="Filter disruptions by severity" className="flex flex-wrap gap-1.5">
               {SEVERITY_FILTERS.map((severity) => {
                 const active = selectedSeverities.includes(severity);
                 return (
@@ -201,7 +226,7 @@ export const DiffSimulatorView: React.FC<DiffSimulatorViewProps> = ({
                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                           isSevere ? 'bg-rose-100 text-rose-800' : isCaution ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-700'
                         }`}>
-                          {alert.severity}
+                          {alert.severity} · {getAdvisoryImpact(alert.severity)} Impact
                         </span>
                         <span
                           aria-hidden="true"

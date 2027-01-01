@@ -6,6 +6,7 @@
 import { normalizeTimeInput } from '../services/commuteAnalyzer';
 import type { ScheduleRow } from '../types/commute';
 import { formatCount } from './formatCount';
+import { formatLocalizedTime, type SupportedLocale } from './localeFormat';
 
 const MINUTES_PER_DAY = 1440;
 
@@ -27,6 +28,7 @@ export function formatCommuteBrief(
   schedule: ScheduleRow,
   origin: string,
   destination: string,
+  locale: SupportedLocale = 'en-IN',
 ): string {
   const lines: string[] = ['COMMUTE UPDATE'];
 
@@ -53,21 +55,21 @@ export function formatCommuteBrief(
 
   const departure = schedule.adjustedDeparture.trim();
   if (departure) {
-    lines.push(`Departure: ${departure}`);
+    lines.push(`Departure: ${formatLocalizedTime(departure, locale) || departure}`);
   }
 
   const duration = Number.isFinite(schedule.adjustedDurationMins) && schedule.adjustedDurationMins > 0
     ? Math.round(schedule.adjustedDurationMins)
     : null;
   if (duration !== null) {
-    lines.push(`Estimated duration: ${formatCount(duration, 'minute', 'minutes')}`);
+    lines.push(`Estimated duration: ${formatCount(duration, 'minute', 'minutes', locale)}`);
   }
 
   const baseDuration = Number.isFinite(schedule.durationMins) && schedule.durationMins > 0
     ? Math.round(schedule.durationMins)
     : null;
   if (duration !== null && baseDuration !== null && duration > baseDuration) {
-    lines.push(`Additional time: +${formatCount(duration - baseDuration, 'minute', 'minutes')}`);
+    lines.push(`Additional time: +${formatCount(duration - baseDuration, 'minute', 'minutes', locale)}`);
   }
 
   if (departure && duration !== null) {
@@ -75,7 +77,8 @@ export function formatCommuteBrief(
     if (depMins !== null) {
       const arrivalMins = depMins + duration;
       const daySuffix = arrivalMins >= MINUTES_PER_DAY ? ' (next day)' : '';
-      lines.push(`Estimated arrival: ${formatClock(arrivalMins)}${daySuffix}`);
+      const canonicalArrival = formatClock(arrivalMins);
+      lines.push(`Estimated arrival: ${formatLocalizedTime(canonicalArrival, locale) || canonicalArrival}${daySuffix}`);
     }
   }
 

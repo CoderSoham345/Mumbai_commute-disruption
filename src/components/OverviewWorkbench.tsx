@@ -13,6 +13,7 @@ import {
   Sparkles,
   ArrowRight,
   BookmarkPlus,
+  RotateCcw,
   X
 } from 'lucide-react';
 import { SUNDAY_MEGA_BLOCK_PACK, WEEKDAY_PEAK_PACK } from '../services/commuteAnalyzer';
@@ -20,6 +21,11 @@ import { loadAllPresets, saveCustomPreset, deleteCustomPreset, type CommutePrese
 import { AnalysisResult, CommuteModeFilter, ScheduleRow, WeatherMode } from '../types/commute';
 import { getWaterloggingHubInfo } from '../services/waterloggingRisk';
 import { TripPlannerPanel } from './TripPlannerPanel';
+ feat/138-parser-diagnostics
+import { ParserDiagnostics } from './ParserDiagnostics';
+
+import { useI18n } from '../i18n/I18nContext';
+ main
 
 interface OverviewWorkbenchProps {
   origin: string;
@@ -27,6 +33,7 @@ interface OverviewWorkbenchProps {
   destination: string;
   setDestination: (s: string) => void;
   onSwapStations: () => void;
+  frequentStations?: readonly string[];
   travelTime: string;
   setTravelTime: (t: string) => void;
   bufferMinutes: number;
@@ -46,6 +53,7 @@ interface OverviewWorkbenchProps {
   onStepRequestHandled?: () => void;
   weatherMode: WeatherMode;
   setWeatherMode: (mode: WeatherMode) => void;
+  onResetWorkbench?: () => void;
 }
 
 export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
@@ -54,6 +62,7 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
   destination,
   setDestination,
   onSwapStations,
+  frequentStations,
   travelTime,
   setTravelTime,
   bufferMinutes,
@@ -73,7 +82,9 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
   onStepRequestHandled,
   weatherMode,
   setWeatherMode,
+  onResetWorkbench,
 }) => {
+  const { t } = useI18n();
   const originHub = getWaterloggingHubInfo(origin, weatherMode);
   const destinationHub = getWaterloggingHubInfo(destination, weatherMode);
   const affectedHubs = [originHub, destinationHub].filter((hub): hub is NonNullable<typeof hub> => Boolean(hub));
@@ -126,36 +137,47 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
       {/* COLUMN 1 & 2: Trip Planner & Time Selector Experience (col-span-8) */}
       <section className="lg:col-span-8 space-y-6 print:w-full print:space-y-0">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-1 print:hidden">
-          <div className="text-xs font-black text-slate-400 uppercase tracking-wider">TRIP PLANNER & TIME SELECTOR</div>
+          <div className="text-xs font-black text-slate-400 uppercase tracking-wider">{t('workbench.sectionTitle')}</div>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => { setRawAdvisoriesText(SUNDAY_MEGA_BLOCK_PACK); onAnalyze(); }}
               className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-[#1f2937] hover:bg-slate-700 text-indigo-300 border border-slate-700 transition-colors"
             >
-              Sunday Mega-Block Test
+              {t('workbench.quickPacks.sundayMegaBlock')}
             </button>
             <button
               type="button"
               onClick={() => { setRawAdvisoriesText(WEEKDAY_PEAK_PACK); onAnalyze(); }}
               className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-[#1f2937] hover:bg-slate-700 text-sky-300 border border-slate-700 transition-colors"
             >
-              Morning Rush Peak
+              {t('workbench.quickPacks.morningRush')}
             </button>
             <button
               type="button"
               onClick={() => { setOrigin('Bhandup Station (W)'); setDestination('Powai IIT Main Gate'); setModeFilter('BEST'); onAnalyze(); }}
               className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-[#1f2937] hover:bg-slate-700 text-amber-300 border border-slate-700 transition-colors"
             >
-              BEST Feeder Commute
+              {t('workbench.quickPacks.bestFeeder')}
             </button>
+            {onResetWorkbench && (
+              <button
+                type="button"
+                onClick={onResetWorkbench}
+                aria-label="Reset workbench to defaults"
+                className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-[#1f2937] hover:bg-rose-950/60 text-rose-300 border border-slate-700 hover:border-rose-700/60 transition-colors inline-flex items-center gap-1 focus:outline-none focus:ring-2 focus:ring-rose-500"
+              >
+                <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                <span>Reset Workbench</span>
+              </button>
+            )}
           </div>
         </div>
 
         {/* Saved Trips Bar */}
         <div className="bg-[#111827]/80 backdrop-blur-xl rounded-2xl border border-slate-800 p-3.5 flex flex-wrap items-center justify-between gap-3 shadow-xl print:hidden">
           <div className="flex items-center space-x-2 text-xs font-bold text-slate-300">
-            <span>Saved Trips:</span>
+            <span>{t('workbench.savedTrips.label')}</span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {presets.map(preset => (
@@ -178,7 +200,7 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
                   <button
                     type="button"
                     onClick={() => handleDeletePreset(preset.id)}
-                    aria-label={`Delete preset ${preset.label}`}
+                    aria-label={t('workbench.savedTrips.deletePresetAria', { label: preset.label })}
                     className="pr-2 pl-0.5 py-1 text-emerald-400 hover:text-rose-400 transition-colors"
                   >
                     <X className="w-3 h-3" />
@@ -193,7 +215,7 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
                 className="text-[11px] font-bold px-3 py-1 rounded-full bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-300 border border-indigo-500/30 transition-colors flex items-center gap-1"
               >
                 <BookmarkPlus className="w-3.5 h-3.5" />
-                <span>+ Save Current</span>
+                <span>{t('workbench.savedTrips.saveCurrent')}</span>
               </button>
             ) : (
               <form onSubmit={handleSavePreset} className="flex items-center gap-1.5">
@@ -201,7 +223,7 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
                   type="text"
                   value={newPresetName}
                   onChange={e => setNewPresetName(e.target.value)}
-                  placeholder="Preset name..."
+                  placeholder={t('workbench.savedTrips.presetPlaceholder')}
                   className="text-xs px-2.5 py-1 rounded-lg border border-slate-700 bg-[#0b0f19] text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   autoFocus
                 />
@@ -209,14 +231,14 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
                   type="submit"
                   className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white transition-colors"
                 >
-                  Save
+                  {t('workbench.savedTrips.save')}
                 </button>
                 <button
                   type="button"
                   onClick={() => { setIsSavingPreset(false); setNewPresetName(''); }}
                   className="text-[11px] font-semibold px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors"
                 >
-                  Cancel
+                  {t('workbench.savedTrips.cancel')}
                 </button>
               </form>
             )}
@@ -229,6 +251,7 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
           destination={destination}
           setDestination={setDestination}
           onSwapStations={onSwapStations}
+          frequentStations={frequentStations}
           travelTime={travelTime}
           setTravelTime={setTravelTime}
           bufferMinutes={bufferMinutes}
@@ -240,13 +263,14 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
           onSelectTrip={onSelectTrip}
           requestedStep={requestedStep}
           onStepRequestHandled={onStepRequestHandled}
+          weatherMode={weatherMode}
           onLockPlan={() => onAnalyze()}
         />
       </section>
 
       {/* COLUMN 3: Intelligent Advisory Hub Sidebar (col-span-4) */}
       <section className="lg:col-span-4 space-y-6 print:hidden">
-        <div className="text-xs font-black text-slate-400 uppercase tracking-wider mb-1">Intelligent Advisory Hub</div>
+        <div className="text-xs font-black text-slate-400 uppercase tracking-wider mb-1">{t('workbench.advisoryHubTitle')}</div>
 
         {/* Mini Map Preview Card */}
         <div className="bg-[#111827]/80 backdrop-blur-xl rounded-3xl border border-slate-800 p-4 shadow-xl overflow-hidden relative">
@@ -269,20 +293,20 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
         {/* Monsoon / Weather Mode Toggle */}
         <div className="bg-[#111827]/80 backdrop-blur-xl rounded-3xl border border-slate-800 p-4 shadow-xl space-y-3">
           <div>
-            <span className="block text-xs font-bold text-white">Monsoon / Weather Mode</span>
+            <span className="block text-xs font-bold text-white">{t('workbench.weather.title')}</span>
             <span id="rain-mode-help" className="block text-[11px] text-slate-400">
               {weatherMode === 'normal'
-                ? 'Dry-weather defaults.'
+                ? t('workbench.weather.helpNormal')
                 : weatherMode === 'light_rain'
-                  ? 'Light Rain: reduced delay multipliers.'
-                  : 'Heavy Rain / Waterlogging: full corridor delay multipliers.'}
+                  ? t('workbench.weather.helpLight')
+                  : t('workbench.weather.helpHeavy')}
             </span>
           </div>
-          <div role="radiogroup" aria-label="Monsoon weather mode" aria-describedby="rain-mode-help" className="grid grid-cols-3 gap-1.5 bg-[#0b0f19] p-1 rounded-2xl border border-slate-800">
+          <div role="radiogroup" aria-label={t('workbench.weather.ariaLabel')} aria-describedby="rain-mode-help" className="grid grid-cols-3 gap-1.5 bg-[#0b0f19] p-1 rounded-2xl border border-slate-800">
             {([
-              { id: 'normal', label: 'Normal', sub: 'Dry-weather defaults' },
-              { id: 'light_rain', label: 'Light Rain', sub: 'Dry-weather defaults' },
-              { id: 'heavy_rain', label: 'Heavy Rain', sub: 'Heavy Rain / Waterlogging' },
+              { id: 'normal', label: t('workbench.weather.normal') },
+              { id: 'light_rain', label: t('workbench.weather.lightRain') },
+              { id: 'heavy_rain', label: t('workbench.weather.heavyRain') },
             ] as const).map(option => {
               const active = weatherMode === option.id;
               return (
@@ -311,7 +335,14 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
                   className="inline-flex items-center gap-1 rounded-full bg-amber-950/60 border border-amber-800 px-2.5 py-0.5 text-[10px] font-bold text-amber-300"
                 >
                   <AlertTriangle className="w-3 h-3 text-amber-400 shrink-0" />
-                  <span>{hub.station}: Waterlogging Hub{hub.activeBufferMins > 0 ? ` (+${hub.activeBufferMins}m)` : ''}</span>
+                  <span>
+                    {hub.activeBufferMins > 0
+                      ? t('workbench.weather.waterloggingHubWithBuffer', {
+                          station: hub.station,
+                          mins: hub.activeBufferMins,
+                        })
+                      : t('workbench.weather.waterloggingHub', { station: hub.station })}
+                  </span>
                 </span>
               ))}
             </div>
@@ -327,8 +358,8 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
               <ShieldAlert className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-white">Raw Advisory Input & Sample Packs</h2>
-              <p className="text-xs text-slate-400">Paste notices or load sample packs</p>
+              <h2 className="text-sm font-bold text-white">{t('workbench.advisory.title')}</h2>
+              <p className="text-xs text-slate-400">{t('workbench.advisory.subtitle')}</p>
             </div>
           </div>
 
@@ -338,19 +369,19 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
               className="text-[11px] font-semibold px-2.5 py-1 rounded-xl bg-[#1f2937] hover:bg-slate-700 text-indigo-300 border border-slate-700 transition-colors flex items-center space-x-1"
             >
               <Sparkles className="w-3 h-3" />
-              <span>Sunday Mega-Block Pack</span>
+              <span>{t('workbench.advisory.sundayPack')}</span>
             </button>
             <button
               onClick={() => { setRawAdvisoriesText(WEEKDAY_PEAK_PACK); onAnalyze(); }}
               className="text-[11px] font-semibold px-2.5 py-1 rounded-xl bg-[#1f2937] hover:bg-slate-700 text-sky-300 border border-slate-700 transition-colors"
             >
-              Weekday Peak Delays
+              {t('workbench.advisory.weekdayPack')}
             </button>
             <button
               onClick={() => { setRawAdvisoriesText(`[Central Line] Monsoon waterlogging alert near Sion and Kurla. Trains running 15 mins late.`); onAnalyze(); }}
               className="text-[11px] font-semibold px-2.5 py-1 rounded-xl bg-[#1f2937] hover:bg-slate-700 text-amber-300 border border-slate-700 transition-colors"
             >
-              Monsoon Waterlogging Alert
+              {t('workbench.advisory.monsoonPack')}
             </button>
           </div>
 
@@ -361,13 +392,15 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
             className="w-full bg-[#0b0f19] border border-slate-800 rounded-xl p-3 text-xs font-mono text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 leading-relaxed shadow-inner"
           />
 
+          <ParserDiagnostics text={rawAdvisoriesText} />
+
           <button
             onClick={onAnalyze}
             disabled={isLoading}
             className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 hover:opacity-95 text-white font-bold text-xs shadow-lg transition-all flex items-center justify-center space-x-1.5"
           >
             {isLoading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <ShieldAlert className="w-3.5 h-3.5" />}
-            <span>{isLoading ? 'Analyzing...' : 'Run Full Diff Analysis'}</span>
+            <span>{isLoading ? t('workbench.advisory.analyzing') : t('workbench.advisory.runAnalysis')}</span>
           </button>
         </div>
 
@@ -378,7 +411,7 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
             className="bg-[#111827]/80 backdrop-blur-xl rounded-3xl p-5 border border-slate-800 shadow-xl relative overflow-hidden space-y-3"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-xs font-bold text-white uppercase tracking-wider">Real-Time Impact Summary</h3>
+              <h3 className="text-xs font-bold text-white uppercase tracking-wider">{t('workbench.impact.title')}</h3>
               <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
                 analysisResult.verdict === 'REROUTE NEEDED' ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30' :
                 analysisResult.verdict === 'MINOR DELAY' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
@@ -405,23 +438,23 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
                     className="inline-flex items-center justify-center gap-1 shrink-0 px-2.5 py-1 rounded-lg border border-amber-400/40 bg-amber-500/20 hover:bg-amber-500/30 text-[11px] font-bold text-amber-100 disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
                   >
                     <RefreshCw className={`w-3 h-3 ${isLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
-                    <span>{isLoading ? 'Retrying...' : 'Retry'}</span>
+                    <span>{isLoading ? t('workbench.impact.retrying') : t('workbench.impact.retry')}</span>
                   </button>
                 )}
               </div>
             )}
 
             <div className="space-y-1.5 text-xs text-slate-300 font-mono">
-              <p>Central Line Slow: {analysisResult.estimatedDelay}</p>
-              <p>Central Line Fast: Diverted to Slow</p>
-              <p className="text-indigo-300 font-semibold">Alternate Suggested: BEST Bus Feeder from {origin}</p>
+              <p>{t('workbench.impact.centralSlow', { delay: analysisResult.estimatedDelay })}</p>
+              <p>{t('workbench.impact.centralFast')}</p>
+              <p className="text-indigo-300 font-semibold">{t('workbench.impact.alternateSuggested', { origin })}</p>
             </div>
 
             <button
               onClick={() => onJumpView(4)}
               className="w-full py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md transition-all flex items-center justify-center space-x-1"
             >
-              <span>View Disruption Diff & Simulator</span>
+              <span>{t('workbench.impact.viewSimulator')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>

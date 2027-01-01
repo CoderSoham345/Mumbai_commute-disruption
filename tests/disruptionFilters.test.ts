@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { DiffSimulatorView, filterMatchedAlerts } from '../src/components/DiffSimulatorView';
+import { DiffSimulatorView, filterMatchedAlerts, getAdvisoryImpact } from '../src/components/DiffSimulatorView';
 import type { AnalysisResult, MatchedAdvisory } from '../src/types/commute';
 
 const sampleAlerts: MatchedAdvisory[] = [
@@ -84,10 +84,29 @@ test('default filters display all source disruptions, render filter chips, and h
   assert.ok(html.includes('aria-label="Filter disruptions by corridor"'));
   assert.ok(html.includes('aria-label="Filter disruptions by severity"'));
   assert.ok(html.includes('aria-pressed="false"'));
-  assert.ok(!html.includes('aria-pressed="true"'));
+  assert.ok(html.includes('aria-pressed="true"'));
   assert.ok(!html.includes('Reset Filters'));
   assert.ok(!html.includes('No disruptions match your filters'));
+  assert.ok(html.includes('Filter advisories by impact'));
+  assert.ok(html.includes('High Impact Only'));
 });
+
+test('advisory impact maps severity categories to impact levels', () => {
+  assert.equal(getAdvisoryImpact('Block'), 'High');
+  assert.equal(getAdvisoryImpact('Cancellation'), 'High');
+  assert.equal(getAdvisoryImpact('Diversion'), 'Medium');
+  assert.equal(getAdvisoryImpact('Delay'), 'Medium');
+  assert.equal(getAdvisoryImpact('Maintenance'), 'Low');
+  assert.equal(getAdvisoryImpact('General'), 'Low');
+});
+
+test('impact filter and high impact toggle narrow the advisory feed', () => {
+  assert.deepEqual(filterMatchedAlerts(sampleAlerts, [], [], 'High').map((alert) => alert.id), ['adv-1']);
+  assert.deepEqual(filterMatchedAlerts(sampleAlerts, [], [], 'Medium').map((alert) => alert.id), ['adv-2', 'adv-3']);
+  assert.deepEqual(filterMatchedAlerts(sampleAlerts, [], [], 'Low'), []);
+  assert.deepEqual(filterMatchedAlerts(sampleAlerts, [], [], 'All', true).map((alert) => alert.id), ['adv-1']);
+  assert.deepEqual(filterMatchedAlerts(sampleAlerts, [], [], 'Low', true), []);
+  });
 
 test('a single selected filter narrows the disruption list', () => {
   assert.deepEqual(
