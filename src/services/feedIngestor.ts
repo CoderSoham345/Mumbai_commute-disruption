@@ -134,47 +134,126 @@ export function deduplicateDisruptions(items: NormalizedDisruption[]): Normalize
   return Array.from(seen.values());
 }
 
-async function fetchUpstreamFeed(url: string): Promise<NormalizedDisruption[]> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 3500);
-  try {
-    const res = await fetch(url, {
-      headers: { 'User-Agent': 'AURA-Commute-Intelligence/1.0' },
-      signal: controller.signal,
-    });
-    if (!res.ok) throw new Error(`Feed HTTP ${res.status}`);
-    const body = await res.text();
+const FEED_TIMEOUT_MS = 5000;
+const FEED_MAX_RETRIES = 1;
+const FEED_BASE_RETRY_DELAY_MS = 200;
+const FEED_MAX_RETRY_DELAY_MS = 500;
+const RETRYABLE_STATUSES = new Set([500, 502, 503, 504]);
 
-    // Parse RSS <title>/<description> items or JSON array payloads
-    const items: NormalizedDisruption[] = [];
-    if (body.trim().startsWith('{') || body.trim().startsWith('[')) {
-      const parsed = JSON.parse(body);
-      const list = Array.isArray(parsed) ? parsed : parsed.items || parsed.alerts || [];
-      for (const entry of list) {
-        const text = typeof entry === 'string' ? entry : entry.summary || entry.title || entry.text;
-        if (text && /block|delay|divert|waterlog|local|train|best|late/i.test(text)) {
-          const report = normalizeRawAdvisory(text, url);
-          const id = entry.incidentId;
-          if ((typeof id === 'string' || typeof id === 'number') && String(id).trim()) {
-            report.incidentId = String(id).trim();
-            report.id = JSON.stringify([report.id, report.incidentId]);
-          }
-          items.push(report);
-        }
+export interface FetchFeedOptions {
+  timeoutMs?: number;
+  maxRetries?: number;
+  baseDelayMs?: number;
+  maxDelayMs?: number;
+  fetchImpl?: typeof fetch;
+  sleepImpl?: (ms: number) => Promise<void>;
+}
+
+function defaultSleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isAbortError(err: unknown): boolean {
+  return err instanceof Error && err.name === 'AbortError';
+}
+
+function getRetryDelayMs(
+  res: Response | null,
+  attempt: number,
+  baseDelayMs: number,
+  maxDelayMs: number,
+): number | null {
+  const retryAfter = res?.headers.get('retry-after');
+  if (retryAfter) {
+    const seconds = Number(retryAfter);
+    if (Number.isFinite(seconds) && seconds >= 0) {
+      const delayMs = seconds * 1000;
+      return delayMs <= maxDelayMs ? delayMs : null;
+    }
+    const dateMs = new Date(retryAfter).getTime();
+    if (Number.isFinite(dateMs)) {
+      const delayMs = Math.max(0, dateMs - Date.now());
+      return delayMs <= maxDelayMs ? delayMs : null;
+    }
+  }
+  const cap = Math.min(baseDelayMs * 2 ** attempt, maxDelayMs);
+  return Math.floor(Math.random() * cap);
+}
+
+export async function fetchUpstreamFeed(
+  url: string,
+  options: FetchFeedOptions = {},
+): Promise<NormalizedDisruption[]> {
+  const timeoutMs = options.timeoutMs ?? FEED_TIMEOUT_MS;
+  const maxRetries = options.maxRetries ?? FEED_MAX_RETRIES;
+  const baseDelayMs = options.baseDelayMs ?? FEED_BASE_RETRY_DELAY_MS;
+  const maxDelayMs = options.maxDelayMs ?? FEED_MAX_RETRY_DELAY_MS;
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const sleepImpl = options.sleepImpl ?? defaultSleep;
+
+  let body = '';
+  let lastError: unknown;
+
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let response: Response | null = null;
+    try {
+      response = await fetchImpl(url, {
+        headers: { 'User-Agent': 'AURA-Commute-Intelligence/1.0' },
+        signal: controller.signal,
+      });
+      if (response.ok) {
+        body = await response.text();
+        lastError = undefined;
+        break;
       }
-    } else {
-      const titleMatches = [...body.matchAll(/<title><!\[CDATA\[(.*?)\]\]><\/title>|<title>(.*?)<\/title>/gi)];
-      for (const m of titleMatches.slice(1, 15)) {
-        const text = (m[1] || m[2] || '').trim();
-        if (text && /block|delay|divert|waterlog|local|train|best|late/i.test(text)) {
-          items.push(normalizeRawAdvisory(text, url));
-        }
+      lastError = new Error(`Feed HTTP ${response.status}`);
+      if (!RETRYABLE_STATUSES.has(response.status) || attempt === maxRetries) {
+        throw lastError;
+      }
+    } catch (err) {
+      if (isAbortError(err) || attempt === maxRetries) {
+        throw err;
+      }
+      lastError = err;
+      if (response && !RETRYABLE_STATUSES.has(response.status)) {
+        throw err;
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+
+    const delayMs = getRetryDelayMs(response, attempt, baseDelayMs, maxDelayMs);
+    if (delayMs === null) {
+      throw lastError ?? new Error('Feed retry budget exceeded');
+    }
+    if (delayMs > 0) {
+      await sleepImpl(delayMs);
+    }
+  }
+
+  // Parse RSS <title>/<description> items or JSON array payloads
+  const items: NormalizedDisruption[] = [];
+  if (body.trim().startsWith('{') || body.trim().startsWith('[')) {
+    const parsed = JSON.parse(body);
+    const list = Array.isArray(parsed) ? parsed : parsed.items || parsed.alerts || [];
+    for (const entry of list) {
+      const text = typeof entry === 'string' ? entry : entry.summary || entry.title || entry.text;
+      if (text && /block|delay|divert|waterlog|local|train|best|late/i.test(text)) {
+        items.push(normalizeRawAdvisory(text, url));
       }
     }
-    return items;
-  } finally {
-    clearTimeout(timer);
+  } else {
+    const titleMatches = [...body.matchAll(/<title><!\[CDATA\[(.*?)\]\]><\/title>|<title>(.*?)<\/title>/gi)];
+    for (const m of titleMatches.slice(1, 15)) {
+      const text = (m[1] || m[2] || '').trim();
+      if (text && /block|delay|divert|waterlog|local|train|best|late/i.test(text)) {
+        items.push(normalizeRawAdvisory(text, url));
+      }
+    }
   }
+  return items;
 }
 
 export async function runIngestionPipeline(extraRawAdvisories: string[] = []): Promise<FeedSnapshot> {
