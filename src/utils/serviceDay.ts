@@ -24,3 +24,4 @@ export function adjustScheduleRow(row: ScheduleRow, day: ServiceDay): ScheduleRo
     statusNote: adjustFrequency(row.statusNote, day),
   };
 }
+

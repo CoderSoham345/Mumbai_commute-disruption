@@ -38,3 +38,4 @@ test('weekend rows change bus intervals only and never edit the original', () =>
   const train: ScheduleRow = { ...bus, mode: 'Train', platformOrFrequency: 'Platform 2' };
   assert.equal(adjustScheduleRow(train, 'weekend'), train);
 });
+
