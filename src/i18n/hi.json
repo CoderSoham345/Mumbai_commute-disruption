@@ -8,7 +8,8 @@
       "analysisFailed": "रूट विश्लेषण विफल रहा। कृपया पुनः प्रयास करें।",
       "plannerReset": "प्लानर डिफ़ॉल्ट रूट वर्कबेंच पर रीसेट किया गया।",
       "scheduleFiltersCleared": "समय-सारणी फ़िल्टर साफ़ किए गए।",
-      "disruptionFiltersReset": "व्यवधान फ़िल्टर रीसेट किए गए।"
+      "disruptionFiltersReset": "व्यवधान फ़िल्टर रीसेट किए गए।",
+      "staleAdvisoriesCleared": "पुरानी सूचनाएँ हटाई गईं।"
     },
     "apiSettings": {
       "title": "बैकएंड API कॉन्फ़िगर करें",
@@ -95,7 +96,14 @@
       "weekdayPack": "सप्ताह के पीक विलंब",
       "monsoonPack": "मानसून जलभराव अलर्ट",
       "runAnalysis": "पूर्ण अंतर विश्लेषण चलाएं",
-      "analyzing": "विश्लेषण जारी..."
+      "analyzing": "विश्लेषण जारी...",
+      "timelineTitle": "सूचना इतिहास",
+      "timelineEmpty": "कोई सूचना नहीं। मार्ग की जाँच बिना किसी व्यवधान के की गई है।",
+      "clearStale": "4 घंटे से पुरानी हटाएँ",
+      "clearStaleCount": "4 घंटे से पुरानी हटाएँ ({{count}})",
+      "ageNow": "अभी",
+      "ageMinutes": "{{count}} मिनट पहले",
+      "ageHours": "{{count}} घंटे पहले"
     },
     "impact": {
       "title": "रियल-टाइम प्रभाव सारांश",

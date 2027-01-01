@@ -45,6 +45,7 @@ interface OverviewWorkbenchProps {
   setModeFilter: (m: CommuteModeFilter) => void;
   rawAdvisoriesText: string;
   setRawAdvisoriesText: (t: string) => void;
+  advisoryTimeline?: React.ReactNode;
   analysisResult: AnalysisResult | null;
   isLoading: boolean;
   onAnalyze: () => void;
@@ -74,6 +75,7 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
   setModeFilter,
   rawAdvisoriesText,
   setRawAdvisoriesText,
+  advisoryTimeline,
   analysisResult,
   isLoading,
   onAnalyze,
@@ -398,6 +400,8 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
           />
 
           <ParserDiagnostics text={rawAdvisoriesText} />
+
+          {advisoryTimeline}
 
           <button
             onClick={onAnalyze}

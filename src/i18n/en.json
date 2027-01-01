@@ -8,7 +8,8 @@
       "analysisFailed": "Route analysis failed. Please try again.",
       "plannerReset": "Planner reset to default Route Workbench.",
       "scheduleFiltersCleared": "Schedule filters cleared.",
-      "disruptionFiltersReset": "Disruption filters reset."
+      "disruptionFiltersReset": "Disruption filters reset.",
+      "staleAdvisoriesCleared": "Old advisories cleared."
     },
     "apiSettings": {
       "title": "Configure Backend API",
@@ -95,7 +96,14 @@
       "weekdayPack": "Weekday Peak Delays",
       "monsoonPack": "Monsoon Waterlogging Alert",
       "runAnalysis": "Run Full Diff Analysis",
-      "analyzing": "Analyzing..."
+      "analyzing": "Analyzing...",
+      "timelineTitle": "Advisory history",
+      "timelineEmpty": "No advisories. The route is checked without any disruption.",
+      "clearStale": "Clear older than 4h",
+      "clearStaleCount": "Clear older than 4h ({{count}})",
+      "ageNow": "Just now",
+      "ageMinutes": "{{count}}m ago",
+      "ageHours": "{{count}}h ago"
     },
     "impact": {
       "title": "Real-Time Impact Summary",

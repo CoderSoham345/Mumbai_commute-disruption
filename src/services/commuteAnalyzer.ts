@@ -1,4 +1,5 @@
 import type { AnalysisResult, AnalyzeApiError, ScheduleRow, CommuteModeFilter, SeverityType, CorridorType, StationAccessAdvisory, BestBusRoute, FeederAssessment, TrackType, DirectionType, WeatherMode } from '../types/commute';
+import { splitAdvisories } from '../utils/advisoryTimeline';
 import { formatCount } from '../utils/formatCount';
 import { inferTripRoutePath } from '../engine/multiLegAnalyzer';
 import { getStepFreeAccessGuidance } from '../data/stepFreeAccess';
@@ -302,9 +303,10 @@ export function analyzeCommuteLocal(request: AnalyzeInput): AnalysisResult {
   const buffer = request.buffer_minutes ?? 30;
   if (!Number.isInteger(buffer) || buffer < 0 || buffer > 240) throw new Error('buffer_minutes must be an integer from 0 to 240');
   const mode = request.mode ?? 'All';
-  const raw = request.advisories_text?.trim() || SUNDAY_MEGA_BLOCK_PACK;
+  // Only a missing field loads the sample pack. Empty text means the user has no advisories.
+  const raw = request.advisories_text ?? SUNDAY_MEGA_BLOCK_PACK;
   const trackPref = request.trackPreference ?? 'ALL';
-  const chunks = raw.split(/\n\s*\n|\n?---\n?/).map(s => s.trim()).filter(Boolean);
+  const chunks = splitAdvisories(raw);
   const relevant: AnalysisResult['matchedAlerts'] = [];
   const filteredAlerts: AnalysisResult['filteredAlerts'] = [];
   const originCorridors = stationCorridors.get(request.origin.toLowerCase()) ?? [];

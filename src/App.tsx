@@ -15,7 +15,9 @@ import {
 import { AnalysisResult, CommuteModeFilter, ScheduleRow, TimeShiftOption, WeatherMode } from './types/commute';
 import { Navbar } from './components/Navbar';
 import { HealthBanner } from './components/HealthBanner';
+import { AdvisoryTimeline } from './components/AdvisoryTimeline';
 import { useHealthCheck } from './hooks/useHealthCheck';
+import { useAdvisoryTimeline } from './hooks/useAdvisoryTimeline';
 import { SLIDER_DEBOUNCE_MS, TEXT_DEBOUNCE_MS, useDebounce } from './hooks/useDebounce';
 import { copyTextToClipboard } from './utils/clipboard';
 import { formatDebugSnapshotJson } from './utils/debugSnapshot';
@@ -95,6 +97,7 @@ function AppShell() {
   const debouncedTravelTime = useDebounce(travelTime, TEXT_DEBOUNCE_MS);
   const debouncedBufferMinutes = useDebounce(bufferMinutes, SLIDER_DEBOUNCE_MS);
   const debouncedAdvisoriesText = useDebounce(rawAdvisoriesText, TEXT_DEBOUNCE_MS);
+  const advisoryTimeline = useAdvisoryTimeline(debouncedAdvisoriesText);
   const [selectedTimeShift, setSelectedTimeShift] = useState<TimeShiftOption | null>(null);
   const [selectedTrip, setSelectedTrip] = useState<ScheduleRow | null>(null);
   const [plannerStepRequest, setPlannerStepRequest] = useState<{ step: number; nonce: number } | null>(null);
@@ -267,6 +270,12 @@ function AppShell() {
     setAnnouncement(t('app.announcements.plannerReset'));
   };
 
+  const handleClearStaleAdvisories = () => {
+    // The debounced analysis effect picks up the shorter text and recalculates the route.
+    setRawAdvisoriesText(advisoryTimeline.pruneStale(rawAdvisoriesText));
+    setAnnouncement(t('app.announcements.staleAdvisoriesCleared'));
+  };
+
  feat/131-smart-shift-suggestion
   const handleResetWorkbench = () => {
     const previousState: PlannerSnapshot = {
@@ -406,6 +415,13 @@ function AppShell() {
               setModeFilter={setModeFilter}
               rawAdvisoriesText={rawAdvisoriesText}
               setRawAdvisoriesText={setRawAdvisoriesText}
+              advisoryTimeline={
+                <AdvisoryTimeline
+                  entries={advisoryTimeline.entries}
+                  nowMs={advisoryTimeline.nowMs}
+                  onClearStale={handleClearStaleAdvisories}
+                />
+              }
               analysisResult={analysisResult}
               isLoading={isLoading}
               onAnalyze={() => handleAnalyze(true)}
