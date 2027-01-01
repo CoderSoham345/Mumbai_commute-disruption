@@ -9,6 +9,7 @@ import {
   type ScheduleFilterState,
 } from '../src/components/SchedulesView';
 import { TripPlannerPanel } from '../src/components/TripPlannerPanel';
+import { getScheduleMetadataTags } from '../src/components/TrainMetadataBadges';
 import type { ScheduleRow } from '../src/types/commute';
 
 const defaults: ScheduleFilterState = {
@@ -338,4 +339,136 @@ test('two consecutive schedule selections with cleared requests both open Step 3
   assert.equal(handled, 2);
 
   await act(async () => root.unmount());
+});
+
+test('getScheduleMetadataTags resolves explicit tags, infers AC Local from trainType, and deduplicates', () => {
+  assert.deepEqual(
+    getScheduleMetadataTags({ mode: 'Train', trainType: 'Fast', metadataTags: ['15-Car', '15-Car'] }),
+    ['15-Car'],
+  );
+  assert.deepEqual(
+    getScheduleMetadataTags({ mode: 'Train', trainType: 'AC Local', metadataTags: ['12-Car'] }),
+    ['12-Car', 'AC Local'],
+  );
+  assert.deepEqual(
+    getScheduleMetadataTags({ mode: 'Train', trainType: 'AC Local', metadataTags: ['AC Local', 'Ladies Special'] }),
+    ['AC Local', 'Ladies Special'],
+  );
+  assert.deepEqual(
+    getScheduleMetadataTags({ mode: 'BEST', trainType: undefined, metadataTags: undefined }),
+    [],
+  );
+});
+
+test('filterSchedules filters by AC Local, Ladies Special, and car-length tags and matches tags in search', () => {
+  const taggedSchedules: ScheduleRow[] = [
+    { ...sampleSchedules[0], metadataTags: ['15-Car'] },
+    { ...sampleSchedules[1], metadataTags: ['12-Car', 'Ladies Special'] },
+    {
+      ...sampleSchedules[2],
+      id: 't-ac',
+      lineOrRoute: 'AC Fast Local · 3',
+      trainType: 'AC Local',
+      metadataTags: ['12-Car'],
+    },
+    sampleSchedules[3],
+  ];
+
+  assert.deepEqual(
+    filterSchedules(taggedSchedules, { ...defaults, tagFilter: 'AC Local' }, 'Bhandup', 'CSMT').map((r) => r.id),
+    ['t-ac'],
+  );
+  assert.deepEqual(
+    filterSchedules(taggedSchedules, { ...defaults, tagFilter: 'Ladies Special' }, 'Bhandup', 'CSMT').map((r) => r.id),
+    ['t-slow'],
+  );
+  assert.deepEqual(
+    filterSchedules(taggedSchedules, { ...defaults, tagFilter: '12-Car' }, 'Bhandup', 'CSMT').map((r) => r.id),
+    ['t-slow', 't-ac'],
+  );
+  assert.deepEqual(
+    filterSchedules(taggedSchedules, { ...defaults, searchQuery: 'ladies special' }, 'Bhandup', 'CSMT').map((r) => r.id),
+    ['t-slow'],
+  );
+});
+
+test('SchedulesView filtering by AC Local and Ladies Special updates row count accurately', async () => {
+  const taggedSchedules: ScheduleRow[] = [
+    { ...sampleSchedules[0], metadataTags: ['15-Car'] },
+    { ...sampleSchedules[1], metadataTags: ['12-Car', 'Ladies Special'] },
+    {
+      ...sampleSchedules[2],
+      id: 't-ac',
+      lineOrRoute: 'AC Fast Local · 3',
+      trainType: 'AC Local',
+      metadataTags: ['12-Car'],
+    },
+    sampleSchedules[3],
+  ];
+
+  const { document, unmount } = await mount(SchedulesView, {
+    schedules: taggedSchedules,
+    origin: 'Bhandup',
+    destination: 'CSMT',
+    travelTime: '08:45 AM',
+  });
+
+  const getButton = (text: string) =>
+    [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === text);
+
+  assert.match(document.body.textContent!, /4 results/);
+
+  await act(async () => { getButton('AC Local')?.click(); });
+  assert.match(document.body.textContent!, /1 result/);
+  assert.match(document.body.textContent!, /AC Fast Local · 3/);
+  assert.doesNotMatch(document.body.textContent!, /Slow Local · 2/);
+
+  await act(async () => { getButton('Ladies Special')?.click(); });
+  assert.match(document.body.textContent!, /1 result/);
+  assert.match(document.body.textContent!, /Slow Local · 2/);
+  assert.doesNotMatch(document.body.textContent!, /AC Fast Local · 3/);
+
+  await act(async () => { getButton('Clear Filters')?.click(); });
+  assert.match(document.body.textContent!, /4 results/);
+
+  await unmount();
+});
+
+test('TripPlannerPanel Step 2 route cards render metadata badges when present', async () => {
+  const taggedSchedules: ScheduleRow[] = [
+    { ...sampleSchedules[0], metadataTags: ['15-Car'] },
+    { ...sampleSchedules[1], metadataTags: ['12-Car', 'Ladies Special'] },
+    { ...sampleSchedules[2], trainType: 'AC Local' },
+  ];
+
+  const { document, unmount } = await mount(TripPlannerPanel, {
+    origin: 'Bhandup',
+    setOrigin: () => {},
+    destination: 'CSMT',
+    setDestination: () => {},
+    onSwapStations: () => {},
+    travelTime: '08:45 AM',
+    setTravelTime: () => {},
+    bufferMinutes: 30,
+    setBufferMinutes: () => {},
+    modeFilter: 'All',
+    setModeFilter: () => {},
+    schedules: taggedSchedules,
+    selectedTrip: null,
+    onSelectTrip: () => {},
+    onLockPlan: () => {},
+  });
+
+  const nextButton = [...document.querySelectorAll('button')].find((b) =>
+    b.textContent?.includes('Next: Choose Your Ride'),
+  );
+  await act(async () => { nextButton?.click(); });
+
+  const text = document.body.textContent!;
+  assert.match(text, /15-Car/);
+  assert.match(text, /12-Car/);
+  assert.match(text, /Ladies Special/);
+  assert.match(text, /AC Local/);
+
+  await unmount();
 });
