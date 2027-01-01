@@ -13,6 +13,7 @@ import {
   Sparkles,
   ArrowRight,
   BookmarkPlus,
+  RotateCcw,
   X
 } from 'lucide-react';
 import { SUNDAY_MEGA_BLOCK_PACK, WEEKDAY_PEAK_PACK } from '../services/commuteAnalyzer';
@@ -20,7 +21,11 @@ import { loadAllPresets, saveCustomPreset, deleteCustomPreset, type CommutePrese
 import { AnalysisResult, CommuteModeFilter, ScheduleRow, WeatherMode } from '../types/commute';
 import { getWaterloggingHubInfo } from '../services/waterloggingRisk';
 import { TripPlannerPanel } from './TripPlannerPanel';
+ feat/138-parser-diagnostics
+import { ParserDiagnostics } from './ParserDiagnostics';
+
 import { useI18n } from '../i18n/I18nContext';
+ main
 
 interface OverviewWorkbenchProps {
   origin: string;
@@ -28,6 +33,7 @@ interface OverviewWorkbenchProps {
   destination: string;
   setDestination: (s: string) => void;
   onSwapStations: () => void;
+  frequentStations?: readonly string[];
   travelTime: string;
   setTravelTime: (t: string) => void;
   bufferMinutes: number;
@@ -47,6 +53,7 @@ interface OverviewWorkbenchProps {
   onStepRequestHandled?: () => void;
   weatherMode: WeatherMode;
   setWeatherMode: (mode: WeatherMode) => void;
+  onResetWorkbench?: () => void;
 }
 
 export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
@@ -55,6 +62,7 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
   destination,
   setDestination,
   onSwapStations,
+  frequentStations,
   travelTime,
   setTravelTime,
   bufferMinutes,
@@ -74,6 +82,7 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
   onStepRequestHandled,
   weatherMode,
   setWeatherMode,
+  onResetWorkbench,
 }) => {
   const { t } = useI18n();
   const originHub = getWaterloggingHubInfo(origin, weatherMode);
@@ -151,6 +160,17 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
             >
               {t('workbench.quickPacks.bestFeeder')}
             </button>
+            {onResetWorkbench && (
+              <button
+                type="button"
+                onClick={onResetWorkbench}
+                aria-label="Reset workbench to defaults"
+                className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-[#1f2937] hover:bg-rose-950/60 text-rose-300 border border-slate-700 hover:border-rose-700/60 transition-colors inline-flex items-center gap-1 focus:outline-none focus:ring-2 focus:ring-rose-500"
+              >
+                <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                <span>Reset Workbench</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -231,6 +251,7 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
           destination={destination}
           setDestination={setDestination}
           onSwapStations={onSwapStations}
+          frequentStations={frequentStations}
           travelTime={travelTime}
           setTravelTime={setTravelTime}
           bufferMinutes={bufferMinutes}
@@ -242,6 +263,7 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
           onSelectTrip={onSelectTrip}
           requestedStep={requestedStep}
           onStepRequestHandled={onStepRequestHandled}
+          weatherMode={weatherMode}
           onLockPlan={() => onAnalyze()}
         />
       </section>
@@ -369,6 +391,8 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
             onChange={(e) => setRawAdvisoriesText(e.target.value)}
             className="w-full bg-[#0b0f19] border border-slate-800 rounded-xl p-3 text-xs font-mono text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 leading-relaxed shadow-inner"
           />
+
+          <ParserDiagnostics text={rawAdvisoriesText} />
 
           <button
             onClick={onAnalyze}

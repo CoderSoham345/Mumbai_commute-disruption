@@ -1,8 +1,11 @@
 import type { AnalysisResult, AnalyzeApiError, ScheduleRow, CommuteModeFilter, SeverityType, CorridorType, StationAccessAdvisory, BestBusRoute, FeederAssessment, TrackType, DirectionType, WeatherMode } from '../types/commute';
 import { formatCount } from '../utils/formatCount';
+import { inferTripRoutePath } from '../engine/multiLegAnalyzer';
 import { assessWaterloggingRisk, monsoonDelayMins, normalizeWeatherMode, type WaterloggingAssessment } from './waterloggingRisk';
 import type { WaterloggingHotspot } from '../data/waterloggingHotspots';
 import { BEST_BUS_ROUTES, CORRIDOR_STATIONS, SUNDAY_MEGA_BLOCK_PACK, WEEKDAY_PEAK_PACK } from '../data/mumbaiTransitData';
+
+import { uniqueIncidents } from '../utils/advisories.js';
 
 export { CORRIDOR_STATIONS, SUNDAY_MEGA_BLOCK_PACK, WEEKDAY_PEAK_PACK };
 export const QUICK_PRESETS = [
@@ -42,7 +45,7 @@ for (const [line, stations] of Object.entries(CORRIDOR_STATIONS)) for (const sta
   const list = stationCorridors.get(station.toLowerCase()) ?? [];
   list.push(corridorOrder[line] ?? 'General'); stationCorridors.set(station.toLowerCase(), list);
 }
-const inferCorridor = (text: string): CorridorType => {
+export const inferCorridor = (text: string): CorridorType => {
   const t = text.toLowerCase();
   if (/\bbest\b|\bbus\b|route\s*(398|496|311|a-422)/i.test(t)) return 'BEST';
   if (/western|churchgate|borivali|goregaon/.test(t)) return 'Western';
@@ -301,7 +304,7 @@ export function analyzeCommuteLocal(request: AnalyzeInput): AnalysisResult {
   const raw = request.advisories_text?.trim() || SUNDAY_MEGA_BLOCK_PACK;
   const trackPref = request.trackPreference ?? 'ALL';
   const chunks = raw.split(/\n\s*\n|\n?---\n?/).map(s => s.trim()).filter(Boolean);
-  const matchedAlerts: AnalysisResult['matchedAlerts'] = [];
+  const relevant: AnalysisResult['matchedAlerts'] = [];
   const filteredAlerts: AnalysisResult['filteredAlerts'] = [];
   const originCorridors = stationCorridors.get(request.origin.toLowerCase()) ?? [];
   const destinationCorridors = stationCorridors.get(request.destination.toLowerCase()) ?? [];
@@ -337,8 +340,9 @@ export function analyzeCommuteLocal(request: AnalyzeInput): AnalysisResult {
       }
     }
     if (reason) filteredAlerts.push({ ...item, ignoreReason: reason });
-    else matchedAlerts.push({ ...item, isRelevant: true, matchReason: `${corridor} corridor and travel window match ${request.origin} → ${request.destination}` });
+    else relevant.push({ ...item, isRelevant: true, matchReason: `${corridor} corridor and travel window match ${request.origin} → ${request.destination}` });
   }
+  const matchedAlerts = uniqueIncidents(relevant);
   const impacted = matchedAlerts.length > 0;
   const weatherMode = normalizeWeatherMode(request.weather_mode, request.rain_mode);
   const risk = weatherMode !== 'normal'
@@ -347,9 +351,10 @@ export function analyzeCommuteLocal(request: AnalyzeInput): AnalysisResult {
   const timeShifts = [-20, 0, 20, 45].map((offset, i) => ({ label: ['Leave 20 mins earlier', 'Leave at selected time', 'Leave 20 mins later', 'Leave 45 mins later'][i], offsetMinutes: offset, departureTime: formatClock(dep + offset), arrivalTime: formatClock(dep + offset + 50 + (impacted && i === 1 ? ADVISORY_DELAY_MINS : 0)), delayMins: impacted && i === 1 ? ADVISORY_DELAY_MINS : 0, status: impacted && i === 1 ? 'Hits Block' as const : 'Avoids Block' as const, isBestWindow: false }));
   const best = timeShifts.find(o => o.status === 'Avoids Block') ?? timeShifts[0]; best.isBestWindow = true;
   const schedules: ScheduleRow[] = [];
+  const routePath = inferTripRoutePath(request.origin, request.destination) ?? undefined;
   if (mode !== 'BEST') for (let i = 0; i < 4; i++) {
     const time = formatClock(dep + (i - 1) * 15), blocked = impacted && i === 2;
-    schedules.push({ id: `train-${request.origin}-${request.destination}-${i}`, mode: 'Train', lineOrRoute: `${i % 2 ? 'Slow' : 'Fast'} Local · ${i + 1}`, trainType: i % 2 ? 'Slow' : 'Fast', scheduledDeparture: time, adjustedDeparture: time, durationMins: 45, adjustedDurationMins: blocked ? 70 : 45, status: blocked ? 'Cancelled' : 'Available', statusNote: blocked ? 'Affected by matched advisory' : 'Scheduled service', platformOrFrequency: `Platform ${(i % 3) + 1}` });
+    schedules.push({ id: `train-${request.origin}-${request.destination}-${i}`, mode: 'Train', lineOrRoute: `${i % 2 ? 'Slow' : 'Fast'} Local · ${i + 1}`, routePath, trainType: i % 2 ? 'Slow' : 'Fast', scheduledDeparture: time, adjustedDeparture: time, durationMins: 45, adjustedDurationMins: blocked ? 70 : 45, status: blocked ? 'Cancelled' : 'Available', statusNote: blocked ? 'Affected by matched advisory' : 'Scheduled service', platformOrFrequency: `Platform ${(i % 3) + 1}` });
   }
   const feederRoutes = assessBestFeeders(request.origin, request.destination);
   if (mode !== 'Train') feederRoutes.forEach((feeder, i) => {
@@ -508,7 +513,8 @@ export async function analyzeCommuteClient(input: { origin: string; destination:
   return { ...analyzeCommuteLocal({ ...payload }), engineMode: input.useBackend ? 'fallback' : 'Client Preview', ...(apiError ? { apiError } : {}) };
 }
 function normalizeApiResult(data: any): AnalysisResult {
-  return { ...data, matchedAlerts: data.matched_alerts, filteredAlerts: data.filtered_noise, timeShifts: data.time_shift_options, reroutes: data.reroute_options, statusPingMessage: { casual: data.status_ping?.casual ?? data.status_ping, formal: data.status_ping?.formal ?? data.status_ping }, mapAlerts: data.map_alerts ?? [], engineMode: 'Backend API' };
+  const matchedAlerts = uniqueIncidents<AnalysisResult['matchedAlerts'][number]>(data.matched_alerts);
+  return { ...data, matchedAlerts, matchedCount: matchedAlerts.length, filteredAlerts: data.filtered_noise, timeShifts: data.time_shift_options, reroutes: data.reroute_options, statusPingMessage: { casual: data.status_ping?.casual ?? data.status_ping, formal: data.status_ping?.formal ?? data.status_ping }, mapAlerts: data.map_alerts ?? [], engineMode: 'Backend API' };
 }
 export const analyzeCommute = analyzeCommuteClient;
 export async function testBackendConnection(baseUrl: string) { try { return (await fetch(`${baseUrl.replace(/\/+$/, '')}/api/health`)).ok; } catch { return false; } }
@@ -522,8 +528,10 @@ export interface ShareSummaryInput {
 }
 
 export function formatWhatsAppSummary(input: ShareSummaryInput): string {
-  const reason = (input.disruptionReason || 'No relevant disruption found for this trip.')
-    .replace(/\s+/g, ' ').trim().slice(0, 180);
+  const text = (input.disruptionReason || 'No relevant disruption found for this trip.')
+    .replace(/\s+/g, ' ').trim();
+  const characters = Array.from(text);
+  const reason = characters.length > 180 ? `${characters.slice(0, 179).join('').trimEnd()}…` : text;
   return [
     `🚆 Commute alert: ${input.origin} → ${input.destination}`,
     `🕒 Selected departure: ${input.departureTime}`,

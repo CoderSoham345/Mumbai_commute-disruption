@@ -1,6 +1,12 @@
+ fix/52-deduplicate-incidents
+import { uniqueIncidents } from '../src/utils/advisories.js';
+import { checkRateLimit } from '../src/services/cacheStore.js';
+import { getActiveDisruptionsSnapshot } from '../src/services/feedIngestor.js';
+import { normalizeClockInput } from '../src/utils/timeParser.js';
 import type { IncomingMessage, ServerResponse } from "http";
 import { getCacheState, runIngestion } from "./ingest.js";
 import { formatIST } from "../src/utils/advisories.js";
+ main
 
 const RATE_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX = 30;
@@ -36,6 +42,32 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     state = await runIngestion();
   }
 
+ fix/52-deduplicate-incidents
+  const relevant = snapshot.disruptions.filter(
+    (d) => d.corridor.toLowerCase() === corridor.toLowerCase() || d.corridor === 'BEST'
+  );
+  const filteredOutCount = snapshot.disruptions.length - relevant.length;
+  const matchedDisruptions = uniqueIncidents(relevant);
+
+  return res.status(200).json({
+    origin,
+    destination,
+    corridor,
+    departureTime: normalizedDepartureTime,
+    matchedDisruptions,
+    matchedCount: matchedDisruptions.length,
+    filteredOutCount,
+    bestDepartureWindow: matchedDisruptions.some((d) => d.severity === 'HIGH')
+      ? 'Shift +20 mins or take BEST Feeder 398 Ltd / 496 Ltd'
+      : `${normalizedDepartureTime} (On Schedule)`,
+    meta: {
+      feedSourceStatus: snapshot.feedSourceStatus,
+      lastSyncedAt: snapshot.lastSyncedAt,
+      latencyMs: Date.now() - start,
+    },
+  });
+}
+
   res.statusCode = 200;
   res.setHeader("Content-Type", "application/json");
   res.setHeader("Cache-Control", "s-maxage=30, stale-while-revalidate=120");
@@ -48,3 +80,4 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     })
   );
 }
+ main

@@ -1,0 +1,47 @@
+name: Bug Report
+description: Report a bug or unexpected behavior
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! Please share enough detail to reproduce it.
+        If you'd like to fix it, comment with your plan or use `/claim`.
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Short summary of the bug.
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Go to ...
+        2. Enter ...
+        3. See error
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs. actual behavior
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Browser / OS / viewport (optional)
+      placeholder: e.g., Chrome on Windows, 375px mobile
+
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots or logs (optional)

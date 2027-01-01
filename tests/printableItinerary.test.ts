@@ -23,7 +23,14 @@ const SAMPLE_TRIP: ScheduleRow = {
   ],
 };
 
-async function mountStep3(selectedTrip: ScheduleRow | null) {
+async function mountStep3(
+  selectedTrip: ScheduleRow | null,
+  options: {
+    origin?: string;
+    destination?: string;
+    weatherMode?: 'normal' | 'light_rain' | 'heavy_rain';
+  } = {},
+) {
   const dom = new JSDOM('<!doctype html><div id="root"></div>', { pretendToBeVisual: true });
   const { window } = dom;
   const previous = {
@@ -58,29 +65,39 @@ async function mountStep3(selectedTrip: ScheduleRow | null) {
   const root = createRoot(container);
   const noop = () => {};
 
-  await act(async () => {
-    root.render(
-      React.createElement(TripPlannerPanel, {
-        origin: 'Bhandup Station (W)',
+  const render = async (
+    trip: ScheduleRow | null,
+    weatherMode = options.weatherMode ?? 'normal',
+    origin = options.origin ?? 'Bhandup Station (W)',
+    destination = options.destination ?? 'Powai IIT Main Gate',
+    travelTime = trip?.adjustedDeparture ?? '09:08 AM',
+  ) => {
+    await act(async () => {
+      root.render(
+        React.createElement(TripPlannerPanel, {
+        origin,
         setOrigin: noop,
-        destination: 'Powai IIT Main Gate',
+        destination,
         setDestination: noop,
         onSwapStations: noop,
-        travelTime: '09:08 AM',
+        travelTime,
         setTravelTime: noop,
         bufferMinutes: 30,
         setBufferMinutes: noop,
         modeFilter: 'BEST',
         setModeFilter: noop,
-        schedules: selectedTrip ? [selectedTrip] : [],
-        selectedTrip,
+        schedules: trip ? [trip] : [],
+        selectedTrip: trip,
         onSelectTrip: noop,
         requestedStep: { step: 3, nonce: 1 },
         onStepRequestHandled: noop,
         onLockPlan: noop,
+        weatherMode,
       }),
-    );
-  });
+      );
+    });
+  };
+  await render(selectedTrip);
 
   const cleanup = async () => {
     await act(async () => {
@@ -97,7 +114,7 @@ async function mountStep3(selectedTrip: ScheduleRow | null) {
     window.close();
   };
 
-  return { container, getPrintCalls: () => printCalls, cleanup };
+  return { container, getPrintCalls: () => printCalls, render, cleanup };
 }
 
 test('Step 3 renders Print / Save as PDF button, triggers window.print(), and shows real trip data', async () => {
@@ -160,6 +177,130 @@ test('Step 3 handles missing selectedTrip gracefully in printable layout', async
       printBtn.click();
     });
     assert.equal(getPrintCalls(), 1);
+  } finally {
+    await cleanup();
+  }
+});
+
+test('Step 3 shows selected-route transfer breakdown and recalculates for weather changes', async () => {
+  const railTrip: ScheduleRow = {
+    ...SAMPLE_TRIP,
+    id: 'train-central-western',
+    mode: 'Train',
+    lineOrRoute: 'Fast Local',
+    adjustedDeparture: '09:00 AM',
+    durationMins: 45,
+    adjustedDurationMins: 45,
+  };
+  const { container, render, cleanup } = await mountStep3(railTrip, {
+    origin: 'Bhandup',
+    destination: 'Andheri',
+  });
+  try {
+    let breakdown = container.querySelector('[aria-label="Transfer Breakdown"]');
+    assert.ok(breakdown);
+    assert.match(breakdown.textContent ?? '', /Dadar/);
+    assert.match(breakdown.textContent ?? '', /Central → Western/);
+    assert.match(breakdown.textContent ?? '', /\+1 min crowd/);
+    assert.match(breakdown.textContent ?? '', /\+2 min peak/);
+    assert.match(breakdown.textContent ?? '', /Base walking time: 10 min/);
+    assert.match(
+      breakdown.textContent ?? '',
+      /not a confirmed train itinerary/,
+    );
+    assert.match(breakdown.textContent ?? '', /Overall journey ETA \(ride \+ transfers\)/);
+    assert.match(breakdown.textContent ?? '', /58 mins/);
+    assert.match(
+      container.querySelector('[aria-label="Selected service details"]')?.textContent ?? '',
+      /45 mins/,
+    );
+    assert.equal(railTrip.adjustedDurationMins, 45);
+
+    await render(railTrip, 'heavy_rain', 'Bhandup', 'Andheri');
+    breakdown = container.querySelector('[aria-label="Transfer Breakdown"]');
+    assert.ok(breakdown);
+    assert.match(breakdown.textContent ?? '', /\+2 min weather/);
+    assert.match(breakdown.textContent ?? '', /60 mins/);
+
+    await render(railTrip, 'normal', 'Bhandup', 'Andheri', '01:00 PM');
+    breakdown = container.querySelector('[aria-label="Transfer Breakdown"]');
+    assert.ok(breakdown);
+    assert.doesNotMatch(breakdown.textContent ?? '', /\+1 min crowd|\+2 min peak/);
+    assert.match(breakdown.textContent ?? '', /55 mins/);
+    assert.match(breakdown.textContent ?? '', /arrival approx\. 01:55 PM/);
+
+    await render(railTrip, 'normal', 'Bhandup', 'Kurla');
+    assert.equal(
+      container.querySelector('[aria-label="Transfer Breakdown"]'),
+      null,
+    );
+  } finally {
+    await cleanup();
+  }
+});
+
+test('Step 3 follows the selected route path instead of choosing a different endpoint path', async () => {
+  const railTrip: ScheduleRow = {
+    ...SAMPLE_TRIP,
+    id: 'train-central-metro-western',
+    mode: 'Train',
+    adjustedDeparture: '01:00 PM',
+    adjustedDurationMins: 45,
+    routePath: {
+      origin: 'Bhandup',
+      destination: 'Borivali',
+      corridors: ['Central', 'Metro Line 1', 'Western'],
+      hubs: ['Ghatkopar', 'Andheri'],
+      provenance: 'confirmed',
+    },
+  };
+  const { container, render, cleanup } = await mountStep3(railTrip, {
+    origin: 'Bhandup',
+    destination: 'Borivali',
+  });
+  try {
+    const breakdown = container.querySelector('[aria-label="Transfer Breakdown"]');
+    assert.ok(breakdown);
+    assert.match(breakdown.textContent ?? '', /Ghatkopar/);
+    assert.match(breakdown.textContent ?? '', /Andheri/);
+    assert.match(breakdown.textContent ?? '', /Central → Metro Line 1/);
+    assert.match(breakdown.textContent ?? '', /Metro Line 1 → Western/);
+    assert.match(breakdown.textContent ?? '', /59 mins/);
+    assert.match(breakdown.textContent ?? '', /confirmed service route metadata/);
+
+    await render(
+      { ...railTrip, routePath: undefined },
+      'normal',
+      'Bhandup',
+      'Borivali',
+      '01:00 PM',
+    );
+    const inferredBreakdown = container.querySelector('[aria-label="Transfer Breakdown"]');
+    assert.ok(inferredBreakdown);
+    assert.match(inferredBreakdown.textContent ?? '', /Dadar/);
+    assert.match(inferredBreakdown.textContent ?? '', /55 mins/);
+    assert.match(inferredBreakdown.textContent ?? '', /not a confirmed train itinerary/);
+  } finally {
+    await cleanup();
+  }
+});
+
+test('Step 3 omits transfer details for a same-corridor rail journey', async () => {
+  const railTrip: ScheduleRow = {
+    ...SAMPLE_TRIP,
+    id: 'train-same-corridor',
+    mode: 'Train',
+    adjustedDurationMins: 45,
+  };
+  const { container, cleanup } = await mountStep3(railTrip, {
+    origin: 'Bhandup',
+    destination: 'Kurla',
+  });
+  try {
+    assert.equal(
+      container.querySelector('[aria-label="Transfer Breakdown"]'),
+      null,
+    );
   } finally {
     await cleanup();
   }

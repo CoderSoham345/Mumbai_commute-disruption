@@ -122,7 +122,7 @@ Mumbai_commute-disruption/
   - `commuteAnalyzer.ts`: Entry points `analyzeCommute` (`analyzeCommuteClient`), `analyzeCommuteLocal`, `testBackendConnection`, `calculateFeederBuffer`, `assessBestFeeders`, `inferTripDirection`, `formatWhatsAppSummary`, `createDepartureReminderIcs`, `normalizeTimeInput`, and `overlapsTravelWindow`.
   - `waterloggingRisk.ts`: Computes static monsoon delay multipliers and hotspot risk (`assessWaterloggingRisk`, `combinedMultiplier`, `monsoonDelayMins`, `getWaterloggingHubInfo`).
   - `cacheStore.ts` & `feedIngestor.ts`: Upstash KV + in-memory TTL cache/rate-limiter and multi-feed RSS/JSON ingestion pipeline. These two modules are **not currently imported** by `api/`, `server.ts`, or `src/App.tsx`.
-- **Engine (`src/engine/`)**: `interchangeGraph.ts` and `multiLegAnalyzer.ts` define corridor interchange hubs and cross-corridor leg splitting. They are **not currently imported** by `commuteAnalyzer.ts` or any UI component.
+- **Engine (`src/engine/`)**: `interchangeGraph.ts` defines supported interchange links and the deterministic `calculateTransferBuffer()` heuristic; `multiLegAnalyzer.ts` resolves corridor paths, selects route-appropriate hubs from station order, and returns per-hub transfer details. Local Train schedule rows carry endpoint-inferred route metadata, which the Step 3 planner labels as an inferred corridor path, not a confirmed service itinerary. Explicit route metadata takes precedence; it is labeled confirmed only when its provenance explicitly says `confirmed`. Missing or invalid metadata uses station-based inference.
 - **Data (`src/data/`)**: `mumbaiTransitData.ts` (stations, topology, schematic nodes/lines, BEST routes, default packs), `stations.ts` (re-export shim), `presets.ts` (default presets + `localStorage` custom presets), and `waterloggingHotspots.ts` (static curated hotspot list).
 - **Shared types (`src/types/commute.ts`)** and **utilities (`src/utils/`)**: Contracts and pure helpers shared across components, hooks, services, and `api/`. Note `src/utils/analyzer.ts` is a thin re-export shim for `src/services/commuteAnalyzer.ts`.
 
@@ -155,7 +155,8 @@ flowchart TD
     Server --> Utils
     Api["api/ (health, ingest, analyze)"] --> Utils
     Ingestor["src/services/feedIngestor.ts (standalone)"] --> Cache["src/services/cacheStore.ts (standalone)"]
-    MultiLeg["src/engine/multiLegAnalyzer.ts (standalone)"] --> Graph["src/engine/interchangeGraph.ts (standalone)"]
+    Planner["src/components/TripPlannerPanel.tsx"] --> MultiLeg["src/engine/multiLegAnalyzer.ts"]
+    MultiLeg --> Graph["src/engine/interchangeGraph.ts"]
 ```
 
 ---
@@ -334,7 +335,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for the full project contribution poli
 
 - **Express vs. Vercel contract divergence**: `server.ts` implements `POST /api/analyze` returning full `AnalysisResult` fields and `GET /api/health` returning `{ status: 'healthy' }`. Under `api/`, `api/analyze.ts` returns cached advisories (`{ status, advisories, cacheStatus, updatedAtIST }`), and `api/health.ts` includes ingestion metadata (`lastIngestStatus`, `cacheAgeSeconds`, `activeIncidentCount`, `lastIngestIST`).
 - **In-memory serverless state**: `api/ingest.ts` stores its advisory cache and `api/analyze.ts` stores its IP rate-limit map in module-level memory. State resets on cold starts and is not shared across serverless instances.
-- **Unwired modules**: `src/services/cacheStore.ts`, `src/services/feedIngestor.ts`, `src/engine/interchangeGraph.ts`, `src/engine/multiLegAnalyzer.ts`, and `src/components/TransitMapCard.tsx` exist in the repository but are not currently wired into `App.tsx`, `server.ts`, or `api/`.
+- **Standalone modules**: `src/services/cacheStore.ts`, `src/services/feedIngestor.ts`, and `src/components/TransitMapCard.tsx` are not currently wired into `App.tsx`, `server.ts`, or `api/`. Multi-leg transfer analysis is wired into the selected-Train journey summary in `TripPlannerPanel.tsx`; its duration is added to the Step 3 estimate without changing the existing schedule duration.
 - **Environment variable naming discrepancy**: `.env.example` and `README.md` list `KV_REST_API_URL`, `KV_REST_API_TOKEN`, `TRANSIT_FEED_URLS`, `CACHE_TTL_SECONDS`, `RATE_LIMIT_MAX_REQUESTS`, and `RATE_LIMIT_WINDOW_SECONDS` (read by the standalone `cacheStore.ts`/`feedIngestor.ts` modules), plus `CRON_SECRET` (not currently read in `src/`, `server.ts`, or `api/`). By contrast, the active Vercel handlers in `api/` read `AURA_ADVISORY_FEED_URL` and `INGEST_CRON_SECRET`.
 - **Static fallback & heuristics**: Crowd comfort (`src/utils/crowdComfort.ts`) and monsoon waterlogging risk (`src/data/waterloggingHotspots.ts`, `src/services/waterloggingRisk.ts`) use deterministic static heuristics — not live sensor or flood feeds.
 - **Existing coupling**: `src/services/commuteAnalyzer.ts` re-exports datasets and helpers from `src/data/mumbaiTransitData.ts`, and `src/utils/advisories.ts` is shared across `api/ingest.ts`, `api/health.ts`, and `api/analyze.ts`. Avoid breaking these shared contracts when refactoring.

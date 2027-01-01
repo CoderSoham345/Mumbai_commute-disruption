@@ -1,3 +1,4 @@
+import { normalizeClockInput } from '../utils/timeParser';
 import type { CommuteModeFilter } from '../types/commute';
 import { normalizeClockInput } from '../utils/timeParser';
 
@@ -51,6 +52,47 @@ export const DEFAULT_PRESETS: CommutePreset[] = [
     isCustom: false,
   },
 ];
+
+ fix/58-safe-storage
+function isPreset(value: unknown): value is CommutePreset {
+  if (!value || typeof value !== 'object') return false;
+  const p = value as Partial<CommutePreset>;
+  return [p.id, p.label, p.origin, p.destination].every(s => typeof s === 'string' && s.trim().length > 0)
+    && typeof p.travelTime === 'string' && normalizeClockInput(p.travelTime) !== null
+    && typeof p.bufferMinutes === 'number' && Number.isInteger(p.bufferMinutes)
+    && p.bufferMinutes >= 0 && p.bufferMinutes <= 240
+    && (p.modeFilter === 'All' || p.modeFilter === 'Train' || p.modeFilter === 'BEST');
+}
+
+function readCustomPresets(): CommutePreset[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const storage = window.localStorage;
+    const raw = storage.getItem(STORAGE_KEY);
+    if (raw === null) return [];
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      storage.removeItem(STORAGE_KEY);
+      return [];
+    }
+    if (!Array.isArray(parsed)) {
+      storage.removeItem(STORAGE_KEY);
+      return [];
+    }
+    const valid = parsed.filter(isPreset).map(item => ({
+      ...item, travelTime: normalizeClockInput(item.travelTime)!, isCustom: true,
+    }));
+    // Salvage usable entries in partially corrupted lists.
+    if (valid.length !== parsed.length) {
+      if (valid.length) writeCustomPresets(valid);
+      else storage.removeItem(STORAGE_KEY);
+    }
+    return valid;
+  } catch {
+    // Access to storage itself may be blocked by browser policy.
 
 let hasWarned = false;
 
@@ -132,6 +174,7 @@ export function loadSavedTrips(): CommutePreset[] {
     return trips;
   } catch {
     warnOnce('Could not read saved trips. Showing default presets.');
+ main
     return [];
   }
 }

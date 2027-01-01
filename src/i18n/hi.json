@@ -127,6 +127,7 @@
       "toggleListAria": "स्टेशन सूची खोलें या बंद करें",
       "stationsListboxAria": "स्टेशन",
       "noStationsFound": "कोई मेल खाने वाला स्टेशन नहीं मिला",
+      "frequentStations": "अक्सर चुने गए स्टेशन",
       "matchedAlias": "मेल: {{alias}}"
     },
     "errors": {

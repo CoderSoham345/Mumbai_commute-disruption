@@ -127,6 +127,7 @@
       "toggleListAria": "Toggle station list",
       "stationsListboxAria": "Stations",
       "noStationsFound": "No matching stations found",
+      "frequentStations": "Frequent stations",
       "matchedAlias": "Matched: {{alias}}"
     },
     "errors": {

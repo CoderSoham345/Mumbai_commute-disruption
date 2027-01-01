@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
   DEFAULT_LOCALE,
   isSupportedLocale,
@@ -44,6 +44,12 @@ export const I18nProvider: React.FC<I18nProviderProps> = ({ initialLocale, child
     setLocaleState(next);
     saveStoredLocale(next);
   }, []);
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = locale;
+    }
+  }, [locale]);
 
   const t = useCallback(
     (key: TranslationKey | string, params?: TranslationParams) => translate(locale, key, params),

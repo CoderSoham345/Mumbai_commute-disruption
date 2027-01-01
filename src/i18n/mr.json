@@ -127,6 +127,7 @@
       "toggleListAria": "स्थानक यादी उघडा किंवा बंद करा",
       "stationsListboxAria": "स्थानके",
       "noStationsFound": "जुळणारी स्थानके आढळली नाहीत",
+      "frequentStations": "वारंवार निवडलेली स्थानके",
       "matchedAlias": "जुळले: {{alias}}"
     },
     "errors": {

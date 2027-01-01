@@ -22,7 +22,7 @@ function position({ anchor }: WaterloggingHotspot) {
   return { x, y, markerX: x + (anchor.dx ?? 0), markerY: y + (anchor.dy ?? 0) };
 }
 
-export const WaterloggingLayer: React.FC<{ selectedId: string | null; onSelect: (id: string) => void; weatherMode?: WeatherMode }> = ({ selectedId, onSelect, weatherMode = 'heavy_rain' }) => (
+export const WaterloggingLayer: React.FC<{ selectedId: string | null; onSelect: (id: string, marker: SVGGElement) => void; weatherMode?: WeatherMode }> = ({ selectedId, onSelect, weatherMode = 'heavy_rain' }) => (
   <g aria-label="Waterlogging hotspots">
     {usableHotspots().map(spot => {
       const point = position(spot);
@@ -37,11 +37,11 @@ export const WaterloggingLayer: React.FC<{ selectedId: string | null; onSelect: 
           tabIndex={0}
           aria-label={text}
           aria-pressed={selectedId === spot.id}
-          onClick={() => onSelect(spot.id)}
+          onClick={event => onSelect(spot.id, event.currentTarget)}
           onKeyDown={event => {
             if (event.key !== 'Enter' && event.key !== ' ') return;
             event.preventDefault();
-            onSelect(spot.id);
+            onSelect(spot.id, event.currentTarget);
           }}
           className="cursor-pointer"
         >

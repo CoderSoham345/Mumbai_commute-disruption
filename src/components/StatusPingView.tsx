@@ -147,6 +147,7 @@ export const StatusPingView: React.FC<StatusPingViewProps> = ({
           </div>
           <textarea
             id="status-ping-preview"
+            lang={language}
             rows={7}
             value={activeMsg}
             onChange={(e) => setCustomMsg(e.target.value)}
