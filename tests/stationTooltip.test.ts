@@ -107,24 +107,62 @@ test('hover shows scoped data and inspector actions update selected route endpoi
     const marker = stationMarker('Kurla');
     const viewport = marker.closest('svg')!.parentElement!;
     const captures: string[] = [];
+    let heldPointer: number | undefined;
     Object.assign(marker, {
-      setPointerCapture: (id: number) => captures.push(`marker-capture-${id}`),
-      hasPointerCapture: () => true,
-      releasePointerCapture: (id: number) => captures.push(`marker-release-${id}`),
+      setPointerCapture: (id: number) => captures.push(`unexpected-marker-capture-${id}`),
     });
-    Object.assign(viewport, { setPointerCapture: () => captures.push('wrong-viewport-capture') });
-    const pointer = (type: string) => Object.assign(new window.MouseEvent(type, { bubbles: true, button: 0 }), { pointerId: 7, pointerType: 'mouse' });
-    await act(async () => marker.querySelector('circle[fill]:not([fill="none"])')!.dispatchEvent(pointer('pointerdown')));
-    await act(async () => marker.dispatchEvent(pointer('pointerup')));
-    assert.deepEqual(captures, ['marker-capture-7', 'marker-release-7']);
+    Object.assign(viewport, {
+      setPointerCapture: (id: number) => { heldPointer = id; captures.push(`viewport-capture-${id}`); },
+      hasPointerCapture: (id: number) => heldPointer === id,
+      releasePointerCapture: (id: number) => { heldPointer = undefined; captures.push(`viewport-release-${id}`); },
+    });
+    const pointer = (type: string, clientX = 0, clientY = 0) => Object.assign(
+      new window.MouseEvent(type, { bubbles: true, button: 0, clientX, clientY }),
+      { pointerId: 7, pointerType: 'mouse' },
+    );
+    const press = (node: Element, type: string, x = 0, y = 0) =>
+      act(async () => node.dispatchEvent(pointer(type, x, y)));
+    // Preserve upstream's deferred capture: an ordinary station click must
+    // reach the marker, while a real drag only captures after its threshold.
+    await press(marker.querySelector('circle[fill]:not([fill="none"])')!, 'pointerdown');
+    await press(marker, 'pointermove', 2, 1);
+    await press(marker, 'pointerup', 2, 1);
+    assert.deepEqual(captures, []);
     await emit(marker, 'click');
     await emit(button('Set as Origin'), 'click');
     assert.equal(routeEndpoint('x1'), String(station('Kurla').x));
     assert.equal(routeEndpoint('y1'), String(station('Kurla').y));
-    await emit(stationMarker('Andheri'), 'click');
+    const andheri = stationMarker('Andheri');
+    await press(andheri, 'pointerdown');
+    await press(andheri, 'pointermove', 15, 10);
+    await press(viewport, 'pointerup', 15, 10);
+    assert.deepEqual(captures, ['viewport-capture-7', 'viewport-release-7']);
+    // A synthetic post-drag click must not switch the inspector.
+    await emit(andheri, 'click');
+    assert.match(window.document.body.textContent!, /Station InspectorKurla/);
+    assert.equal(andheri.querySelector('circle[fill]:not([fill="none"])')!.getAttribute('fill'), '#3b82f6');
+    await press(andheri, 'pointerdown');
+    await press(andheri, 'pointerup');
+    await emit(andheri, 'click');
     await emit(button('Set as Destination'), 'click');
     assert.equal(routeEndpoint('x2'), String(station('Andheri').x));
     assert.equal(routeEndpoint('y2'), String(station('Andheri').y));
+    // Upstream waterlogging hotspot popover must remain clickable and
+    // dismissible, with the very same map container used for tooltip fitting.
+    const hotspot = window.document.querySelector('[data-hotspot]')!;
+    await press(hotspot, 'pointerdown');
+    await press(hotspot, 'pointerup');
+    assert.deepEqual(captures, ['viewport-capture-7', 'viewport-release-7']);
+    await emit(hotspot, 'click');
+    assert.equal(hotspot.getAttribute('aria-pressed'), 'true');
+    assert.match(window.document.body.textContent!, /Static hotspot estimate, not a live flood report/);
+    await act(async () => window.document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    assert.equal(hotspot.getAttribute('aria-pressed'), 'false');
+    await emit(hotspot, 'click');
+    assert.equal(hotspot.getAttribute('aria-pressed'), 'true');
+    await emit(button('Close'), 'click');
+    assert.equal(hotspot.getAttribute('aria-pressed'), 'false');
+
   } finally {
     await act(async () => root.unmount());
     window.close();
