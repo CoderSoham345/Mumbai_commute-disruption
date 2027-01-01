@@ -4,6 +4,7 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
+import { DepartureCountdownBadge } from './DepartureCountdownBadge';
 import { 
   ArrowRightLeft, 
   Clock, 
@@ -742,6 +743,7 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
             </div>
  feat/96-last-train-feasibility
             <h3 className="text-base font-black text-white">Trip Plan Locked Successfully!</h3>
+            <div className="flex justify-center"><DepartureCountdownBadge departureTime={travelTime} /></div>
             <p className="text-xs text-slate-300 max-w-md mx-auto">
               Your active trip (<strong className="text-white">{origin} → {destination} at {travelTime}</strong>) has been synchronized across the Interactive Map, Live Schedules, and Disruption Diff Simulator.
             </p>
