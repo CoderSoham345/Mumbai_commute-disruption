@@ -86,6 +86,9 @@
       "waterloggingHubWithBuffer": "{{station}}: Waterlogging Hub (+{{mins}}m)"
     },
     "advisory": {
+      "matched": "Alerts for your trip",
+      "pin": "Pin advisory",
+      "unpin": "Unpin advisory",
       "title": "Raw Advisory Input & Sample Packs",
       "subtitle": "Paste notices or load sample packs",
       "sundayPack": "Sunday Mega-Block Pack",

@@ -21,11 +21,9 @@ import { loadAllPresets, saveCustomPreset, deleteCustomPreset, type CommutePrese
 import { AnalysisResult, CommuteModeFilter, ScheduleRow, WeatherMode } from '../types/commute';
 import { getWaterloggingHubInfo } from '../services/waterloggingRisk';
 import { TripPlannerPanel } from './TripPlannerPanel';
- feat/138-parser-diagnostics
+import { AdvisoryList } from './AdvisoryList';
 import { ParserDiagnostics } from './ParserDiagnostics';
-
 import { useI18n } from '../i18n/I18nContext';
- main
 
 interface OverviewWorkbenchProps {
   origin: string;
@@ -403,6 +401,8 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
             <span>{isLoading ? t('workbench.advisory.analyzing') : t('workbench.advisory.runAnalysis')}</span>
           </button>
         </div>
+
+        <AdvisoryList alerts={analysisResult?.matchedAlerts ?? []} />
 
         {/* Real-Time Impact Summary Card */}
         {analysisResult && (
