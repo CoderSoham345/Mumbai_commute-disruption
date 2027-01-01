@@ -144,6 +144,7 @@
       "copyFailed": "Could not copy automatically. Please select and copy manually."
     },
     "actions": {
+      "planReturn": "Plan Return Commute",
       "nextChooseRide": "Next: Choose Your Ride",
       "backToStep1": "← Back to Where & When",
       "selectRoute": "Select Route",
