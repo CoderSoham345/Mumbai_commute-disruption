@@ -23,6 +23,11 @@ import { getWaterloggingHubInfo } from '../services/waterloggingRisk';
 import { TripPlannerPanel } from './TripPlannerPanel';
 import { AdvisoryList } from './AdvisoryList';
 import { ParserDiagnostics } from './ParserDiagnostics';
+ feat/219-Persistence-in-Sidebar
+
+import { StepFreeAccessPanel } from './StepFreeAccessPanel';
+
+ main
 import { useI18n } from '../i18n/I18nContext';
 
 interface OverviewWorkbenchProps {
@@ -287,6 +292,8 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
             </svg>
           </div>
         </div>
+
+        <StepFreeAccessPanel guidance={analysisResult?.stepFreeAccess} />
 
         {/* Monsoon / Weather Mode Toggle */}
         <div className="bg-[#111827]/80 backdrop-blur-xl rounded-3xl border border-slate-800 p-4 shadow-xl space-y-3">

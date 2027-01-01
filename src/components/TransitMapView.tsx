@@ -72,11 +72,16 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
   const [activeCorridorFilters, setActiveCorridorFilters] = useState<string[]>(['Central', 'Western', 'Harbour', 'Trans-Harbour', 'BEST']);
   const [corridorToast, setCorridorToast] = useState<{ id: number; message: string; enabled: boolean } | null>(null);
   const toastIdRef = useRef(0);
+ feat/212-waterlogging-hotspots
+  const [showWaterlogging, setShowWaterlogging] = useState(weatherMode === 'heavy_rain');
+  const [selectedHotspotId, setSelectedHotspotId] = useState<string | null>(null);
+
   const [showWaterlogging, setShowWaterlogging] = useState(true);
   const mapRef = useRef<HTMLDivElement>(null);
   const [openHotspot, setOpenHotspot] = useState<{ id: string; marker: SVGGElement } | null>(null);
   const closeHotspot = useCallback(() => setOpenHotspot(null), []);
   const toggleHotspot = (id: string, marker: SVGGElement) => setOpenHotspot(current => current?.id === id ? null : { id, marker });
+ main
   const [activeStationId, setActiveStationId] = useState<string>('Kurla');
   const [hoveredStationId, setHoveredStationId] = useState<string | null>(null);
   const [inspectorOpen, setInspectorOpen] = useState(true);
@@ -252,12 +257,28 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
   }, []);
 
   useEffect(() => {
+    if (weatherMode === 'heavy_rain') {
+      setShowWaterlogging(true);
+    } else {
+      setShowWaterlogging(false);
+      setSelectedHotspotId(null);
+    }
+  }, [weatherMode]);
+
+  useEffect(() => {
     if (!corridorToast) return;
     const timer = window.setTimeout(() => {
       setCorridorToast((current) => (current?.id === corridorToast.id ? null : current));
     }, 3000);
     return () => window.clearTimeout(timer);
   }, [corridorToast]);
+
+  const toggleWaterlogging = () => {
+    setShowWaterlogging(prev => {
+      if (prev) setSelectedHotspotId(null);
+      return !prev;
+    });
+  };
 
   const toggleCorridorFilter = (corridor: string) => {
     const isCurrentlyActive = activeCorridorFilters.includes(corridor);
@@ -311,6 +332,19 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
               </button>
             );
           })}
+          <button
+            type="button"
+            aria-pressed={showWaterlogging}
+            onClick={toggleWaterlogging}
+            className={`px-3 py-1 rounded-xl text-xs font-bold border transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+              showWaterlogging
+                ? 'bg-amber-950/60 border-amber-500/60 text-amber-200 shadow-sm'
+                : 'bg-[#0b0f19] border-slate-800 text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Waterlogging Hotspots</span>
+          </button>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
@@ -362,7 +396,22 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
               <span className="px-1.5 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-800 font-bold">M: Mod</span>
               <span className="px-1.5 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-800 font-bold">H/C: Critical</span>
             </div>
+            {showWaterlogging && (
+              <div className="pt-1.5 border-t border-slate-800">
+                <WaterloggingLegend />
+              </div>
+            )}
           </div>
+
+          {selectedHotspot && (
+            <div className="absolute top-4 right-4 z-30 w-72 max-w-[calc(100%-2rem)]">
+              <WaterloggingDetails
+                hotspot={selectedHotspot}
+                weatherMode={weatherMode}
+                onClose={() => setSelectedHotspotId(null)}
+              />
+            </div>
+          )}
 
           {/* Hover Tooltip Popover */}
           {hoveredStationNode && hoveredMeta && (

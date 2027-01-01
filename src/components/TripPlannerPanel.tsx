@@ -33,6 +33,7 @@ import { estimateCrowdComfort, type CrowdLevel } from '../utils/crowdComfort';
 import { copyTextToClipboard } from '../utils/clipboard';
 import { formatCommuteBrief } from '../utils/commuteBrief';
 import { suggestDepartureShift } from '../utils/shiftSuggestion';
+import { TrainMetadataBadges } from './TrainMetadataBadges';
 import { normalizeClockInput } from '../utils/timeParser';
 import { SmartShiftCard } from './SmartShiftCard';
 import { analyzeTripTransfers } from '../engine/multiLegAnalyzer';
@@ -628,6 +629,7 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
                         </span>
                       </div>
                       <p className="text-[11px] text-slate-400">{sch.statusNote}</p>
+                      <TrainMetadataBadges schedule={sch} className="mt-1.5" />
                       {atRisk && <p className="mt-1 text-xs font-bold text-amber-300">Last Train Risk</p>}
                     </div>
 
