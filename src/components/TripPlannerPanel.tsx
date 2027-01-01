@@ -103,10 +103,19 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
 
   useEffect(() => {
     if (!requestedStep || requestedStep.nonce === lastHandledStepNonceRef.current) return;
+    // Wait for the station input to mount when / returns from a later step.
+    if (plannerStep !== requestedStep.step) {
+      setPlannerStep(requestedStep.step);
+      return;
+    }
     lastHandledStepNonceRef.current = requestedStep.nonce;
-    setPlannerStep(requestedStep.step);
+    if (requestedStep.step === 1) {
+      const input = document.querySelector<HTMLInputElement>('#trip-origin');
+      input?.focus();
+      input?.select();
+    }
     onStepRequestHandled?.();
-  }, [requestedStep, onStepRequestHandled]);
+  }, [requestedStep, plannerStep, onStepRequestHandled]);
 
   // After a Smart Shift, select the train at the new time once the recalculated schedules arrive.
   useEffect(() => {

@@ -20,6 +20,7 @@ import { SLIDER_DEBOUNCE_MS, TEXT_DEBOUNCE_MS, useDebounce } from './hooks/useDe
 import { copyTextToClipboard } from './utils/clipboard';
 import { formatDebugSnapshotJson } from './utils/debugSnapshot';
 import { workspaceShortcut } from './utils/workspaceAccessibility';
+import { KeyboardShortcuts } from './components/KeyboardShortcuts';
 import { routeStatus } from './utils/routeStatus';
 import { areSameStation } from './utils/stationSelect';
 import {
@@ -53,9 +54,16 @@ export default function App() {
   );
 }
 
+const weatherCycle = {
+  normal: { mode: 'light_rain', label: 'workbench.weather.lightRain' },
+  light_rain: { mode: 'heavy_rain', label: 'workbench.weather.heavyRain' },
+  heavy_rain: { mode: 'normal', label: 'workbench.weather.normal' },
+} as const;
+
 function AppShell() {
   const { t } = useI18n();
   const [activeView, setActiveView] = useState<number>(1);
+  const shortcutsRef = useRef<HTMLDialogElement>(null);
   const [debugCopied, setDebugCopied] = useState(false);
 
   const [initialRoute] = useState(getInitialRouteState);
@@ -110,19 +118,29 @@ function AppShell() {
 
   useEffect(() => {
     const onWorkspaceKeyDown = (event: KeyboardEvent) => {
+      if (showApiSettings || shortcutsRef.current?.open) return;
       const action = workspaceShortcut(event);
       if (!action) return;
       event.preventDefault();
       if (action.type === 'view') {
         setActiveView(action.view);
         document.getElementById(`workspace-tab-${action.view}`)?.focus();
-      } else {
+      } else if (action.type === 'swap') {
         handleSwapStations();
+      } else if (action.type === 'search') {
+        setActiveView(1);
+        setPlannerStepRequest({ step: 1, nonce: ++plannerStepNonceRef.current });
+      } else if (action.type === 'weather') {
+        const next = weatherCycle[weatherMode];
+        setWeatherMode(next.mode);
+        setAnnouncement(t(next.label));
+      } else if (action.type === 'help') {
+        shortcutsRef.current?.showModal();
       }
     };
     window.addEventListener('keydown', onWorkspaceKeyDown);
     return () => window.removeEventListener('keydown', onWorkspaceKeyDown);
-  }, [origin, destination]);
+  }, [origin, destination, weatherMode, showApiSettings, t]);
 
   const messageTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => {
@@ -482,6 +500,7 @@ function AppShell() {
         <InstallBanner />
 
         <footer className="max-w-[1440px] w-full mx-auto px-6 pb-6 flex items-center justify-end gap-3 text-xs text-slate-500 print:hidden">
+          <KeyboardShortcuts dialogRef={shortcutsRef} />
           {debugCopied && (
             <span role="status" className="font-semibold text-emerald-700">
               {t('app.copied')}
