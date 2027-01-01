@@ -1,6 +1,7 @@
 {
   "app": {
     "loadingView": "Loading view…",
+    "backToTop": "Back to top",
     "copyDebugState": "Copy Debug State",
     "copied": "Copied!",
     "announcements": {

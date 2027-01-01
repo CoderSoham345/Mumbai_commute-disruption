@@ -1,6 +1,7 @@
 {
   "app": {
     "loadingView": "दृश्य लोड होत आहे…",
+    "backToTop": "वर जा",
     "copyDebugState": "डीबग स्थिती कॉपी करा",
     "copied": "कॉपी केले!",
     "announcements": {
