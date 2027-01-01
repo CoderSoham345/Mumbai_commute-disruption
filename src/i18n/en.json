@@ -119,6 +119,21 @@
       "centralFast": "Central Line Fast: Diverted to Slow",
       "alternateSuggested": "Alternate Suggested: BEST Bus Feeder from {{origin}}",
       "viewSimulator": "View Disruption Diff & Simulator"
+    },
+    "weeklySnapshot": {
+      "ariaLabel": "Weekly Commute Snapshot",
+      "title": "Weekly Commute Snapshot",
+      "subtitle": "Last 7 days on this device",
+      "streakBadge": "{{days}}d streak",
+      "emptyState": "Lock a trip plan to track your top corridor, peak vs. off-peak split, and minutes saved by shifting departures.",
+      "topCorridorLabel": "Top Corridor",
+      "plannedTripsLabel": "Planned Trips",
+      "minutesSavedLabel": "Est. Minutes Saved",
+      "minutesSavedValue": "{{mins}}m",
+      "peakSplitLabel": "Peak vs. Off-Peak",
+      "peakSplitValue": "{{peak}} peak · {{offPeak}} off-peak",
+      "localOnlyNote": "Stored offline on device",
+      "clearHistory": "Clear History"
     }
   },
   "planner": {

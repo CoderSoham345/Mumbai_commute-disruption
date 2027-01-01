@@ -4,6 +4,12 @@
  */
 
 import { addStationAnalysis, frequentStations, loadStationCounts } from './utils/frequentStations';
+import {
+  clearCommuteHistory,
+  loadCommuteHistory,
+  recordLockedTrip,
+  type LockedTripEntry,
+} from './utils/commuteHistory';
 import React, { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import { getInitialRouteState, useRouteQuerySync } from './hooks/useRouteQuerySync';
 import { useDocumentMeta } from './hooks/useDocumentMeta';
@@ -97,6 +103,7 @@ function AppShell() {
   const advisoryTimeline = useAdvisoryTimeline(debouncedAdvisoriesText);
   const [selectedTimeShift, setSelectedTimeShift] = useState<TimeShiftOption | null>(null);
   const [selectedTrip, setSelectedTrip] = useState<ScheduleRow | null>(null);
+  const [commuteHistory, setCommuteHistory] = useState<LockedTripEntry[]>(loadCommuteHistory);
   const [plannerStepRequest, setPlannerStepRequest] = useState<{ step: number; nonce: number } | null>(null);
   const plannerStepNonceRef = useRef(0);
   const [undoSnapshot, setUndoSnapshot] = useState<PlannerSnapshot | null>(null);
@@ -434,6 +441,19 @@ function AppShell() {
               weatherMode={weatherMode}
               setWeatherMode={setWeatherMode}
               onResetWorkbench={handleResetWorkbench}
+              commuteHistory={commuteHistory}
+              onClearCommuteHistory={() => setCommuteHistory(clearCommuteHistory())}
+              onRecordLockedTrip={(shiftInfo) => {
+                setCommuteHistory((prev) =>
+                  recordLockedTrip(prev, {
+                    origin,
+                    destination,
+                    departureTime: shiftInfo.departureTime,
+                    shiftedMinutes: shiftInfo.shiftedMinutes,
+                    estimatedMinutesSaved: shiftInfo.estimatedMinutesSaved,
+                  }),
+                );
+              }}
               onJumpView={(v) => setActiveView(v)}
               selectedTrip={selectedTrip}
               onSelectTrip={(trip) => { setSelectedTrip(trip); setTravelTime(trip.adjustedDeparture); }}

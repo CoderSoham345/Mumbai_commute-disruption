@@ -119,6 +119,21 @@
       "centralFast": "सेंट्रल लाइन तेज़: धीमी लाइन पर डाइवर्ट",
       "alternateSuggested": "वैकल्पिक सुझाव: {{origin}} से बेस्ट बस फ़ीडर",
       "viewSimulator": "व्यवधान अंतर और सिम्युलेटर देखें"
+    },
+    "weeklySnapshot": {
+      "ariaLabel": "साप्ताहिक यात्रा सारांश",
+      "title": "साप्ताहिक यात्रा सारांश",
+      "subtitle": "इस डिवाइस पर पिछले 7 दिन",
+      "streakBadge": "{{days}} दिन स्ट्रीक",
+      "emptyState": "अपना प्रमुख कॉरिडोर, पीक बनाम ऑफ-पीक विभाजन और प्रस्थान समय बदलने से बचे मिनट देखने के लिए एक यात्रा योजना लॉक करें।",
+      "topCorridorLabel": "प्रमुख कॉरिडोर",
+      "plannedTripsLabel": "नियोजित यात्राएँ",
+      "minutesSavedLabel": "अनुमानित बचे मिनट",
+      "minutesSavedValue": "{{mins}} मि",
+      "peakSplitLabel": "पीक बनाम ऑफ-पीक",
+      "peakSplitValue": "{{peak}} पीक · {{offPeak}} ऑफ-पीक",
+      "localOnlyNote": "केवल डिवाइस पर ऑफ़लाइन सहेजा गया",
+      "clearHistory": "इतिहास मिटाएँ"
     }
   },
   "planner": {

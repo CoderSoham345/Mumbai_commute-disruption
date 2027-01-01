@@ -25,6 +25,8 @@ import { AdvisoryList } from './AdvisoryList';
 import { ParserDiagnostics } from './ParserDiagnostics';
 import { EMPTY_ADVISORY_SAMPLES } from '../utils/emptyAdvisorySamples';
 import { StepFreeAccessPanel } from './StepFreeAccessPanel';
+import { WeeklyCommuteSnapshot } from './WeeklyCommuteSnapshot';
+import type { LockedTripEntry } from '../utils/commuteHistory';
 import { useI18n } from '../i18n/I18nContext';
 
 interface OverviewWorkbenchProps {
@@ -55,6 +57,9 @@ interface OverviewWorkbenchProps {
   weatherMode: WeatherMode;
   setWeatherMode: (mode: WeatherMode) => void;
   onResetWorkbench?: () => void;
+  commuteHistory?: readonly LockedTripEntry[];
+  onClearCommuteHistory?: () => void;
+  onRecordLockedTrip?: (info: { departureTime: string; shiftedMinutes: number; estimatedMinutesSaved: number }) => void;
 }
 
 export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
@@ -85,6 +90,9 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
   weatherMode,
   setWeatherMode,
   onResetWorkbench,
+  commuteHistory = [],
+  onClearCommuteHistory = () => {},
+  onRecordLockedTrip,
 }) => {
   const { t } = useI18n();
   const originHub = getWaterloggingHubInfo(origin, weatherMode);
@@ -267,6 +275,7 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
           onStepRequestHandled={onStepRequestHandled}
           weatherMode={weatherMode}
           onLockPlan={() => onAnalyze()}
+          onRecordLockedTrip={onRecordLockedTrip}
         />
       </section>
 
@@ -293,6 +302,11 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
         </div>
 
         <StepFreeAccessPanel guidance={analysisResult?.stepFreeAccess} />
+
+        <WeeklyCommuteSnapshot
+          history={commuteHistory}
+          onClearHistory={onClearCommuteHistory}
+        />
 
         {/* Monsoon / Weather Mode Toggle */}
         <div className="bg-[#111827]/80 backdrop-blur-xl rounded-3xl border border-slate-800 p-4 shadow-xl space-y-3">
