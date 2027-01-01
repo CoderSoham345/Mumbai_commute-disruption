@@ -40,6 +40,7 @@ import { analyzeTripTransfers } from '../engine/multiLegAnalyzer';
 import { formatClock, normalizeTimeInput } from '../services/commuteAnalyzer';
 import type { WeatherMode } from '../types/commute';
 import { useI18n } from '../i18n/I18nContext';
+import { getRouteTransferTips } from '../utils/transferTips';
 
 const CROWD_BADGE_CLASSES: Record<CrowdLevel, string> = {
   Low: 'bg-emerald-950/60 text-emerald-300 border-emerald-800',
@@ -332,6 +333,13 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
     selectedDeparture !== null && estimatedJourneyMins !== null
       ? formatClock(selectedDeparture + estimatedJourneyMins)
       : null;
+  const transferTips = getRouteTransferTips({
+    origin,
+    destination,
+    transferPlan,
+    selectedTrip,
+  });
+  const primaryTransferTip = transferTips[0] ?? null;
 
   // The simulator refreshes its schedule around a selected departure. An
   // old row ID can then point to a different time or even a previous trip.
@@ -808,6 +816,22 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
                 )}
               </section>
             ) : null}
+
+            {primaryTransferTip && (
+              <div
+                role="note"
+                aria-label={t('planner.step3.transferTips.ariaLabel')}
+                className="max-w-2xl mx-auto rounded-xl border border-amber-800/70 bg-amber-950/30 px-3.5 py-2.5 text-left text-xs text-amber-100 flex items-start gap-2 print:max-w-none print:mx-0 print:border-slate-300 print:bg-[#f8fafc] print:text-[#0f172a]"
+              >
+                <MapPin className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5 print:text-[#1d4ed8]" aria-hidden="true" />
+                <p className="leading-relaxed">
+                  <strong className="font-bold text-amber-300 print:text-[#0f172a]">
+                    {t('planner.step3.transferTips.label', { hub: primaryTransferTip.hub })}
+                  </strong>{' '}
+                  <span>{t(primaryTransferTip.tipKey)}</span>
+                </p>
+              </div>
+            )}
 
             {/* Print-only ticket header */}
             <header className="hidden print:flex items-start justify-between gap-4 border-b border-slate-200 pb-4">
