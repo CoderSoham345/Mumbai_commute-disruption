@@ -4,8 +4,6 @@ import React, { act } from 'react';
 import { JSDOM } from 'jsdom';
 import { generateIcsContent, type IcsTripEvent } from '../src/utils/icsExport';
 import { splitCrossCorridorTrip } from '../src/engine/multiLegAnalyzer';
-import { analyzeCommuteLocal } from '../src/services/commuteAnalyzer';
-import { ShareCalendarExport } from '../src/components/SimulatorVerdictPanel';
 
 const trip: IcsTripEvent = {
   origin: 'Bhandup', destination: 'CSMT', date: '2026-12-29',
@@ -73,6 +71,9 @@ test('rejects invalid clocks, invalid dates and invalid transfer buffers rather 
 });
 
 test('clicking export uses the selected time shift arrival and never invents an arrival when the plan is missing', async () => {
+  // Keep the pure calendar checks independent of the UI module graph.
+  const { analyzeCommuteLocal } = await import('../src/services/commuteAnalyzer');
+  const { ShareCalendarExport } = await import('../src/components/SimulatorVerdictPanel');
   const dom = new JSDOM('<!doctype html><div id="root"></div>', { pretendToBeVisual: true });
   const { window } = dom;
   const previousGlobals = { window: globalThis.window, document: globalThis.document, Node: globalThis.Node, IS_REACT_ACT_ENVIRONMENT: (globalThis as any).IS_REACT_ACT_ENVIRONMENT };
@@ -97,6 +98,17 @@ test('clicking export uses the selected time shift arrival and never invents an 
     assert.notEqual(result.timeShifts.find(option => option.isBestWindow)?.departureTime, shift.departureTime);
     const props = { analysisResult: result, origin: 'Bhandup', destination: 'CSMT', selectedTimeShift: shift, departureTime: '23:45' };
     await act(async () => root.render(React.createElement(ShareCalendarExport, props)));
+    // Preserve upstream direct-send sharing alongside the corrected calendar export.
+    const whatsAppLink = Array.from(window.document.querySelectorAll('a')).find(link => link.textContent?.includes('Send on WhatsApp'));
+    assert.ok(whatsAppLink);
+    const whatsAppUrl = new URL(whatsAppLink.href);
+    assert.equal(whatsAppUrl.origin, 'https://wa.me');
+    const shareMessage = whatsAppUrl.searchParams.get('text') ?? '';
+    assert.match(shareMessage, /Selected departure: 11:45 PM/);
+    const sharedRoute = new URL(shareMessage.split('Open this commute: ')[1]);
+    assert.equal(sharedRoute.searchParams.get('origin'), 'Bhandup');
+    assert.equal(sharedRoute.searchParams.get('dest'), 'CSMT');
+    assert.equal(sharedRoute.searchParams.get('time'), '11:45 PM');
     const exportButton = Array.from(window.document.querySelectorAll('button')).find(button => button.textContent?.includes('Export .ics'))!;
     await act(async () => exportButton.click());
     assert.ok(downloaded, 'the real export button should generate a download');
