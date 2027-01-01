@@ -477,13 +477,16 @@ export async function analyzeCommuteClient(input: { origin: string; destination:
   let apiError: AnalyzeApiError | undefined;
   if (input.useBackend) try {
     const response = await fetch(`${input.backendBaseUrl.replace(/\/+$/, '')}/api/analyze`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: input.signal });
+    input.signal?.throwIfAborted();
     if (!response.ok) {
       const bodyText = await response.text().catch(() => '');
+      input.signal?.throwIfAborted();
       apiError = mapAnalyzeHttpError(response.status, bodyText);
       console.warn('Backend unavailable; using local analyzer.', apiError.message);
       return { ...analyzeCommuteLocal({ ...payload }), engineMode: 'fallback', apiError };
     }
     const rawText = await response.text();
+    input.signal?.throwIfAborted();
     let parsed: unknown;
     try {
       parsed = JSON.parse(rawText);
