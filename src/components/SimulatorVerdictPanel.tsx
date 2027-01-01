@@ -45,10 +45,6 @@ export const ShareCalendarExport: React.FC<ShareCalendarExportProps> = ({ analys
   const reminderRequest = useRef(0);
   const recommended = analysisResult.timeShifts.find(option => option.isBestWindow) ?? selectedTimeShift ?? analysisResult.timeShifts[0] ?? { label: 'Selected departure', departureTime };
   const disruptionReason = analysisResult.matchedAlerts[0]?.rawText ?? analysisResult.explanation;
- fix/49-whatsapp-share-encoding
-  const shareInput = { origin, destination, departureTime: selectedTimeShift?.departureTime ?? departureTime, recommendedWindow: { label: recommended.label, departureTime: recommended.departureTime }, disruptionReason };
-  const shareMessage = `${formatWhatsAppSummary(shareInput)}\n\nOpen this commute: ${buildRouteShareUrl(origin, destination, shareInput.departureTime)}`;
-
   const shareInput = {
     origin,
     destination,
@@ -60,7 +56,7 @@ export const ShareCalendarExport: React.FC<ShareCalendarExportProps> = ({ analys
     },
     disruptionReason,
   };
- main
+  const shareMessage = `${formatWhatsAppSummary(shareInput)}\n\nOpen this commute: ${buildRouteShareUrl(origin, destination, shareInput.departureTime)}`;
 
   const copyWhatsAppSummary = async () => {
     setShareCopyError('');

@@ -1,4 +1,8 @@
- fix/ics-midnight-rollover
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 import { normalizeClockInput } from './timeParser';
 
 export interface IcsExportInput {
@@ -97,10 +101,39 @@ export function createDepartureReminderIcs(input: IcsExportInput): string {
     `Disruption: ${input.disruptionReason || 'No relevant disruption found for this trip.'}`,
   ].join('\n');
 
-/**
- * @license
- * SPDX-License-Identifier: Apache-2.0
- */
+  return [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Mumbai Commute Disruption//Departure Reminder//EN',
+    'CALSCALE:GREGORIAN',
+    'BEGIN:VTIMEZONE',
+    'TZID:Asia/Kolkata',
+    'BEGIN:STANDARD',
+    'DTSTART:19700101T000000',
+    'TZOFFSETFROM:+0530',
+    'TZOFFSETTO:+0530',
+    'TZNAME:IST',
+    'END:STANDARD',
+    'END:VTIMEZONE',
+    'BEGIN:VEVENT',
+    `UID:${uid}`,
+    `DTSTAMP:${stamp}`,
+    `DTSTART;TZID=Asia/Kolkata:${icsLocalDateTime(start)}`,
+    `DTEND;TZID=Asia/Kolkata:${icsLocalDateTime(end)}`,
+    `SUMMARY:${escapeIcsText(`Depart: ${input.origin} to ${input.destination}`)}`,
+    `DESCRIPTION:${escapeIcsText(description)}`,
+    'BEGIN:VALARM',
+    'TRIGGER:-PT15M',
+    'ACTION:DISPLAY',
+    'DESCRIPTION:Time to leave for your commute',
+    'END:VALARM',
+    'END:VEVENT',
+    'END:VCALENDAR',
+    '',
+  ]
+    .map(foldIcsLine)
+    .join('\r\n');
+}
 
 export interface IcsTripEvent {
   origin: string;
@@ -165,19 +198,13 @@ export function generateIcsContent(event: IcsTripEvent): string {
 
   const summary = event.summary || `Commute: ${event.origin} to ${event.destination}`;
   const description = event.description || `AURA Mumbai Commute Intelligence Trip Planner. Origin: ${event.origin}, Destination: ${event.destination}. Departure: ${event.departureTime}, Arrival: ${event.arrivalTime}.`;
- main
 
   return [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
- fix/ics-midnight-rollover
-    'PRODID:-//Mumbai Commute Disruption//Departure Reminder//EN',
-    'CALSCALE:GREGORIAN',
-
     'PRODID:-//AURA Mumbai Commute Intelligence//EN',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
- main
     'BEGIN:VTIMEZONE',
     'TZID:Asia/Kolkata',
     'BEGIN:STANDARD',
@@ -188,25 +215,6 @@ export function generateIcsContent(event: IcsTripEvent): string {
     'END:STANDARD',
     'END:VTIMEZONE',
     'BEGIN:VEVENT',
- fix/ics-midnight-rollover
-    `UID:${uid}`,
-    `DTSTAMP:${stamp}`,
-    `DTSTART;TZID=Asia/Kolkata:${icsLocalDateTime(start)}`,
-    `DTEND;TZID=Asia/Kolkata:${icsLocalDateTime(end)}`,
-    `SUMMARY:${escapeIcsText(`Depart: ${input.origin} to ${input.destination}`)}`,
-    `DESCRIPTION:${escapeIcsText(description)}`,
-    'BEGIN:VALARM',
-    'TRIGGER:-PT15M',
-    'ACTION:DISPLAY',
-    'DESCRIPTION:Time to leave for your commute',
-    'END:VALARM',
-    'END:VEVENT',
-    'END:VCALENDAR',
-    '',
-  ]
-    .map(foldIcsLine)
-    .join('\r\n');
-
     `UID:aura-commute-${Date.now()}@mumbai.ai`,
     `DTSTAMP:${nowStamp}`,
     `DTSTART;TZID=Asia/Kolkata:${dtStart.replace('Z', '')}`,
@@ -239,5 +247,4 @@ export function downloadIcsFile(event: IcsTripEvent): void {
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
- main
 }

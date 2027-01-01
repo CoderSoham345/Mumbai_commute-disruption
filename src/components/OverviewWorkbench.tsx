@@ -24,11 +24,7 @@ import { TripPlannerPanel } from './TripPlannerPanel';
 import { AdvisoryList } from './AdvisoryList';
 import { ParserDiagnostics } from './ParserDiagnostics';
 import { EMPTY_ADVISORY_SAMPLES } from '../utils/emptyAdvisorySamples';
- feat/219-Persistence-in-Sidebar
-
 import { StepFreeAccessPanel } from './StepFreeAccessPanel';
-
- main
 import { useI18n } from '../i18n/I18nContext';
 
 interface OverviewWorkbenchProps {

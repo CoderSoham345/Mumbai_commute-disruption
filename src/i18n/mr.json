@@ -14,7 +14,8 @@
       "analysisFailed": "मार्ग विश्लेषण अयशस्वी झाले. कृपया पुन्हा प्रयत्न करा.",
       "plannerReset": "प्लॅनर डीफॉल्ट रूट वर्कबेंचवर रीसेट केला.",
       "scheduleFiltersCleared": "वेळापत्रक फिल्टर साफ केले.",
-      "disruptionFiltersReset": "व्यत्यय फिल्टर रीसेट केले."
+      "disruptionFiltersReset": "व्यत्यय फिल्टर रीसेट केले.",
+      "staleAdvisoriesCleared": "जुन्या सूचना काढल्या."
     },
     "apiSettings": {
       "title": "बॅकएंड API कॉन्फिगर करा",
@@ -101,7 +102,14 @@
       "weekdayPack": "आठवड्यातील गर्दीचा विलंब",
       "monsoonPack": "पावसाळी पाणी साचण्याची सूचना",
       "runAnalysis": "पूर्ण फरक विश्लेषण चालवा",
-      "analyzing": "विश्लेषण सुरू आहे..."
+      "analyzing": "विश्लेषण सुरू आहे...",
+      "timelineTitle": "सूचना इतिहास",
+      "timelineEmpty": "कोणतीही सूचना नाही. मार्ग कोणत्याही व्यत्ययाशिवाय तपासला आहे.",
+      "clearStale": "4 तासांपेक्षा जुन्या काढा",
+      "clearStaleCount": "4 तासांपेक्षा जुन्या काढा ({{count}})",
+      "ageNow": "आत्ताच",
+      "ageMinutes": "{{count}} मिनिटांपूर्वी",
+      "ageHours": "{{count}} तासांपूर्वी"
     },
     "impact": {
       "title": "रिअल-टाइम परिणाम सारांश",
