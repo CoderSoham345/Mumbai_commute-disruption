@@ -33,6 +33,7 @@ import {
 import { OverviewWorkbench } from './components/OverviewWorkbench';
 import { ErrorBoundary } from './components/ErrorBoundary';
  feat/207-pwa-install
+import { BackToTop } from './components/BackToTop';
 import { InstallBanner } from './components/InstallBanner';
 
  feat/131-smart-shift-suggestion
@@ -413,7 +414,7 @@ function AppShell() {
         <div className="sr-only print:hidden" role="status" aria-live="polite" aria-atomic="true">{announcement}</div>
 
         {/* Main View Container */}
-        <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 print:max-w-none print:mx-0 print:px-0 print:pt-0">
+        <main tabIndex={-1} className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 print:max-w-none print:mx-0 print:px-0 print:pt-0">
           <ErrorBoundary resetKey={activeView} onReset={handleResetPlanner}>
           <Suspense fallback={localizedTabSkeleton}>
           <section id="workspace-panel-1" role="tabpanel" aria-labelledby="workspace-tab-1" tabIndex={0} hidden={activeView !== 1}>
@@ -514,6 +515,7 @@ function AppShell() {
         </main>
 
         <InstallBanner />
+        {activeView !== 2 && <BackToTop toastVisible={!!undoSnapshot} />}
 
         <footer className="max-w-[1440px] w-full mx-auto px-6 pb-6 flex items-center justify-end gap-3 text-xs text-slate-500 print:hidden">
           <KeyboardShortcuts dialogRef={shortcutsRef} />
