@@ -472,3 +472,38 @@ test('TripPlannerPanel Step 2 route cards render metadata badges when present', 
 
   await unmount();
 });
+
+test('TripPlannerPanel Step 2 route cards render fast vs slow intermediate stop counts', async () => {
+  const { document, unmount } = await mount(TripPlannerPanel, {
+    origin: 'Bhandup',
+    setOrigin: () => {},
+    destination: 'CSMT',
+    setDestination: () => {},
+    onSwapStations: () => {},
+    travelTime: '08:45 AM',
+    setTravelTime: () => {},
+    bufferMinutes: 30,
+    setBufferMinutes: () => {},
+    modeFilter: 'Train',
+    setModeFilter: () => {},
+    schedules: [
+      { ...sampleSchedules[0], trainType: 'Fast' },
+      { ...sampleSchedules[1], trainType: 'Slow' },
+    ],
+    selectedTrip: null,
+    onSelectTrip: () => {},
+    onLockPlan: () => {},
+  });
+
+  const nextButton = [...document.querySelectorAll('button')].find((b) =>
+    b.textContent?.includes('Next: Choose Your Ride'),
+  );
+  await act(async () => { nextButton?.click(); });
+
+  const text = document.body.textContent!;
+  assert.match(text, /Intermediate stops:/);
+  assert.match(text, /5 stops/);
+  assert.match(text, /14 stops/);
+
+  await unmount();
+});

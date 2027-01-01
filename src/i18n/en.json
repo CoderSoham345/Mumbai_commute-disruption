@@ -180,6 +180,8 @@
       "departureLabel": "Departure:",
       "durationLabel": "Duration:",
       "mins": "{{mins}} mins",
+      "stopsLabel": "Intermediate stops:",
+      "stopsCount": "{{count}} stops",
       "crowdDisclaimer": "Crowd levels are heuristic estimates based on peak hours, direction and service type — not live crowd data."
     },
     "step3": {

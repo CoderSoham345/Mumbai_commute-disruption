@@ -180,6 +180,8 @@
       "departureLabel": "प्रस्थान:",
       "durationLabel": "अवधि:",
       "mins": "{{mins}} मिनट",
+      "stopsLabel": "मध्यवर्ती स्टॉप्स:",
+      "stopsCount": "{{count}} स्टॉप्स",
       "crowdDisclaimer": "भीड़ का स्तर पीक घंटों, दिशा और सेवा प्रकार पर आधारित अनुमान है — लाइव भीड़ डेटा नहीं।"
     },
     "step3": {
