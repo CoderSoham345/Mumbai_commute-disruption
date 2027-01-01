@@ -204,7 +204,11 @@ export function generateIcsContent(event: IcsTripEvent, now = new Date()): strin
     'END:STANDARD',
     'END:VTIMEZONE',
     'BEGIN:VEVENT',
+ fix/121-full-trip-calendar-tests
     `UID:aura-commute-${now.getTime()}@mumbai.ai`,
+
+    `UID:aura-commute-${Date.now()}@mumbai.ai`,
+ main
     `DTSTAMP:${nowStamp}`,
     `DTSTART;TZID=Asia/Kolkata:${dtStart}`,
     `DTEND;TZID=Asia/Kolkata:${dtEnd}`,

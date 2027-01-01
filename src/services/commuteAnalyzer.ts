@@ -1,5 +1,8 @@
 import type { AnalysisResult, AnalyzeApiError, ScheduleRow, CommuteModeFilter, SeverityType, CorridorType, StationAccessAdvisory, BestBusRoute, FeederAssessment, TrackType, DirectionType, WeatherMode } from '../types/commute';
+import { splitAdvisories } from '../utils/advisoryTimeline';
 import { formatCount } from '../utils/formatCount';
+import { inferTripRoutePath } from '../engine/multiLegAnalyzer';
+import { getStepFreeAccessGuidance } from '../data/stepFreeAccess';
 import { assessWaterloggingRisk, monsoonDelayMins, normalizeWeatherMode, type WaterloggingAssessment } from './waterloggingRisk';
 import type { WaterloggingHotspot } from '../data/waterloggingHotspots';
 import { BEST_BUS_ROUTES, CORRIDOR_STATIONS, SUNDAY_MEGA_BLOCK_PACK, WEEKDAY_PEAK_PACK } from '../data/mumbaiTransitData';
@@ -44,7 +47,7 @@ for (const [line, stations] of Object.entries(CORRIDOR_STATIONS)) for (const sta
   const list = stationCorridors.get(station.toLowerCase()) ?? [];
   list.push(corridorOrder[line] ?? 'General'); stationCorridors.set(station.toLowerCase(), list);
 }
-const inferCorridor = (text: string): CorridorType => {
+export const inferCorridor = (text: string): CorridorType => {
   const t = text.toLowerCase();
   if (/\bbest\b|\bbus\b|route\s*(398|496|311|a-422)/i.test(t)) return 'BEST';
   if (/western|churchgate|borivali|goregaon/.test(t)) return 'Western';
@@ -300,9 +303,10 @@ export function analyzeCommuteLocal(request: AnalyzeInput): AnalysisResult {
   const buffer = request.buffer_minutes ?? 30;
   if (!Number.isInteger(buffer) || buffer < 0 || buffer > 240) throw new Error('buffer_minutes must be an integer from 0 to 240');
   const mode = request.mode ?? 'All';
-  const raw = request.advisories_text?.trim() || SUNDAY_MEGA_BLOCK_PACK;
+  // Only a missing field loads the sample pack. Empty text means the user has no advisories.
+  const raw = request.advisories_text ?? SUNDAY_MEGA_BLOCK_PACK;
   const trackPref = request.trackPreference ?? 'ALL';
-  const chunks = raw.split(/\n\s*\n|\n?---\n?/).map(s => s.trim()).filter(Boolean);
+  const chunks = splitAdvisories(raw);
   const relevant: AnalysisResult['matchedAlerts'] = [];
   const filteredAlerts: AnalysisResult['filteredAlerts'] = [];
   const originCorridors = stationCorridors.get(request.origin.toLowerCase()) ?? [];
@@ -350,9 +354,16 @@ export function analyzeCommuteLocal(request: AnalyzeInput): AnalysisResult {
   const timeShifts = [-20, 0, 20, 45].map((offset, i) => ({ label: ['Leave 20 mins earlier', 'Leave at selected time', 'Leave 20 mins later', 'Leave 45 mins later'][i], offsetMinutes: offset, departureTime: formatClock(dep + offset), arrivalTime: formatClock(dep + offset + 50 + (impacted && i === 1 ? ADVISORY_DELAY_MINS : 0)), delayMins: impacted && i === 1 ? ADVISORY_DELAY_MINS : 0, status: impacted && i === 1 ? 'Hits Block' as const : 'Avoids Block' as const, isBestWindow: false }));
   const best = timeShifts.find(o => o.status === 'Avoids Block') ?? timeShifts[0]; best.isBestWindow = true;
   const schedules: ScheduleRow[] = [];
+  const routePath = inferTripRoutePath(request.origin, request.destination) ?? undefined;
+  const GENERATED_TRAIN_TAGS: ScheduleRow['metadataTags'][] = [
+    ['15-Car'],
+    ['12-Car', 'Ladies Special'],
+    ['12-Car', 'AC Local'],
+    ['15-Car'],
+  ];
   if (mode !== 'BEST') for (let i = 0; i < 4; i++) {
     const time = formatClock(dep + (i - 1) * 15), blocked = impacted && i === 2;
-    schedules.push({ id: `train-${request.origin}-${request.destination}-${i}`, mode: 'Train', lineOrRoute: `${i % 2 ? 'Slow' : 'Fast'} Local · ${i + 1}`, trainType: i % 2 ? 'Slow' : 'Fast', scheduledDeparture: time, adjustedDeparture: time, durationMins: 45, adjustedDurationMins: blocked ? 70 : 45, status: blocked ? 'Cancelled' : 'Available', statusNote: blocked ? 'Affected by matched advisory' : 'Scheduled service', platformOrFrequency: `Platform ${(i % 3) + 1}` });
+    schedules.push({ id: `train-${request.origin}-${request.destination}-${i}`, mode: 'Train', lineOrRoute: `${i % 2 ? 'Slow' : 'Fast'} Local · ${i + 1}`, routePath, trainType: i % 2 ? 'Slow' : 'Fast', metadataTags: GENERATED_TRAIN_TAGS[i], scheduledDeparture: time, adjustedDeparture: time, durationMins: 45, adjustedDurationMins: blocked ? 70 : 45, status: blocked ? 'Cancelled' : 'Available', statusNote: blocked ? 'Affected by matched advisory' : 'Scheduled service', platformOrFrequency: `Platform ${(i % 3) + 1}` });
   }
   const feederRoutes = assessBestFeeders(request.origin, request.destination);
   if (mode !== 'Train') feederRoutes.forEach((feeder, i) => {
@@ -378,10 +389,14 @@ export function analyzeCommuteLocal(request: AnalyzeInput): AnalysisResult {
     dep,
     buffer,
   );
+  const stepFreeAccess = getStepFreeAccessGuidance(
+    request.origin,
+    request.destination,
+  );
   const fastBlocked = matchedAlerts.some(a => a.trackType === 'FAST');
   const verdict = impacted ? 'REROUTE NEEDED' as const : 'NO IMPACT' as const;
   const ping = impacted ? `Commute ${request.origin} to ${request.destination}: disruption detected. Consider a reroute.` : `Commute ${request.origin} to ${request.destination}: no matching disruption found.`;
-  const result: AnalysisResult = { verdict, stationAccessAdvisories, estimatedDelay: impacted ? `+${ADVISORY_DELAY_MINS}m` : '0 mins', matchedCount: matchedAlerts.length, filteredCount: filteredAlerts.length, explanation: impacted ? `${formatCount(matchedAlerts.length, 'advisory matches', 'advisories match')} the route and departure window.` : 'No advisory matches this route and departure window.', alternativeAction: impacted ? (fastBlocked ? 'Fast track blocked — divert to Slow line or BEST alternative.' : 'Consider Fast Local or a BEST alternative.') : 'Proceed as planned.', matchedAlerts, filteredAlerts, schedules, mapAlerts: matchedAlerts.map(a => ({ from: a.affectedSegment.from, to: a.affectedSegment.to, corridor: a.corridor, severity: a.severity })), timeShifts, reroutes: rerouteOptions, feederRoutes, statusPingMessage: { casual: ping, formal: ping }, engineMode: 'Backend API' };
+  const result: AnalysisResult = { verdict, stationAccessAdvisories, stepFreeAccess, estimatedDelay: impacted ? `+${ADVISORY_DELAY_MINS}m` : '0 mins', matchedCount: matchedAlerts.length, duplicatesMerged: relevant.length - matchedAlerts.length, filteredCount: filteredAlerts.length, explanation: impacted ? `${formatCount(matchedAlerts.length, 'advisory matches', 'advisories match')} the route and departure window.` : 'No advisory matches this route and departure window.', alternativeAction: impacted ? (fastBlocked ? 'Fast track blocked — divert to Slow line or BEST alternative.' : 'Consider Fast Local or a BEST alternative.') : 'Proceed as planned.', matchedAlerts, filteredAlerts, schedules, mapAlerts: matchedAlerts.map(a => ({ from: a.affectedSegment.from, to: a.affectedSegment.to, corridor: a.corridor, severity: a.severity })), timeShifts, reroutes: rerouteOptions, feederRoutes, statusPingMessage: { casual: ping, formal: ping }, engineMode: 'Backend API' };
   return risk ? applyMonsoonRisk(result, request, dep, impacted, risk, weatherMode) : result;
 }
 
@@ -512,7 +527,7 @@ export async function analyzeCommuteClient(input: { origin: string; destination:
 }
 function normalizeApiResult(data: any): AnalysisResult {
   const matchedAlerts = uniqueIncidents<AnalysisResult['matchedAlerts'][number]>(data.matched_alerts);
-  return { ...data, matchedAlerts, matchedCount: matchedAlerts.length, filteredAlerts: data.filtered_noise, timeShifts: data.time_shift_options, reroutes: data.reroute_options, statusPingMessage: { casual: data.status_ping?.casual ?? data.status_ping, formal: data.status_ping?.formal ?? data.status_ping }, mapAlerts: data.map_alerts ?? [], engineMode: 'Backend API' };
+  return { ...data, stepFreeAccess: data.step_free_access ?? data.stepFreeAccess, matchedAlerts, matchedCount: matchedAlerts.length, duplicatesMerged: (data.duplicatesMerged ?? 0) + data.matched_alerts.length - matchedAlerts.length, filteredAlerts: data.filtered_noise, timeShifts: data.time_shift_options, reroutes: data.reroute_options, statusPingMessage: { casual: data.status_ping?.casual ?? data.status_ping, formal: data.status_ping?.formal ?? data.status_ping }, mapAlerts: data.map_alerts ?? [], engineMode: 'Backend API' };
 }
 export const analyzeCommute = analyzeCommuteClient;
 export async function testBackendConnection(baseUrl: string) { try { return (await fetch(`${baseUrl.replace(/\/+$/, '')}/api/health`)).ok; } catch { return false; } }

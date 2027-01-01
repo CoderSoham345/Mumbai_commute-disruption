@@ -1,5 +1,5 @@
-import type { CommuteModeFilter } from '../types/commute';
 import { normalizeClockInput } from '../utils/timeParser';
+import type { CommuteModeFilter } from '../types/commute';
 
 export interface CommutePreset {
   id: string;

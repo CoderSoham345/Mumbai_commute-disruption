@@ -13,6 +13,7 @@ import {
   Sparkles,
   ArrowRight,
   BookmarkPlus,
+  RotateCcw,
   X
 } from 'lucide-react';
 import { SUNDAY_MEGA_BLOCK_PACK, WEEKDAY_PEAK_PACK } from '../services/commuteAnalyzer';
@@ -20,6 +21,10 @@ import { loadAllPresets, saveCustomPreset, deleteCustomPreset, type CommutePrese
 import { AnalysisResult, CommuteModeFilter, ScheduleRow, WeatherMode } from '../types/commute';
 import { getWaterloggingHubInfo } from '../services/waterloggingRisk';
 import { TripPlannerPanel } from './TripPlannerPanel';
+import { AdvisoryList } from './AdvisoryList';
+import { ParserDiagnostics } from './ParserDiagnostics';
+import { EMPTY_ADVISORY_SAMPLES } from '../utils/emptyAdvisorySamples';
+import { StepFreeAccessPanel } from './StepFreeAccessPanel';
 import { useI18n } from '../i18n/I18nContext';
 
 interface OverviewWorkbenchProps {
@@ -28,6 +33,7 @@ interface OverviewWorkbenchProps {
   destination: string;
   setDestination: (s: string) => void;
   onSwapStations: () => void;
+  frequentStations?: readonly string[];
   travelTime: string;
   setTravelTime: (t: string) => void;
   bufferMinutes: number;
@@ -36,6 +42,7 @@ interface OverviewWorkbenchProps {
   setModeFilter: (m: CommuteModeFilter) => void;
   rawAdvisoriesText: string;
   setRawAdvisoriesText: (t: string) => void;
+  advisoryTimeline?: React.ReactNode;
   analysisResult: AnalysisResult | null;
   isLoading: boolean;
   onAnalyze: () => void;
@@ -47,6 +54,7 @@ interface OverviewWorkbenchProps {
   onStepRequestHandled?: () => void;
   weatherMode: WeatherMode;
   setWeatherMode: (mode: WeatherMode) => void;
+  onResetWorkbench?: () => void;
 }
 
 export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
@@ -55,6 +63,7 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
   destination,
   setDestination,
   onSwapStations,
+  frequentStations,
   travelTime,
   setTravelTime,
   bufferMinutes,
@@ -63,6 +72,7 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
   setModeFilter,
   rawAdvisoriesText,
   setRawAdvisoriesText,
+  advisoryTimeline,
   analysisResult,
   isLoading,
   onAnalyze,
@@ -74,6 +84,7 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
   onStepRequestHandled,
   weatherMode,
   setWeatherMode,
+  onResetWorkbench,
 }) => {
   const { t } = useI18n();
   const originHub = getWaterloggingHubInfo(origin, weatherMode);
@@ -151,6 +162,17 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
             >
               {t('workbench.quickPacks.bestFeeder')}
             </button>
+            {onResetWorkbench && (
+              <button
+                type="button"
+                onClick={onResetWorkbench}
+                aria-label="Reset workbench to defaults"
+                className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-[#1f2937] hover:bg-rose-950/60 text-rose-300 border border-slate-700 hover:border-rose-700/60 transition-colors inline-flex items-center gap-1 focus:outline-none focus:ring-2 focus:ring-rose-500"
+              >
+                <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                <span>Reset Workbench</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -231,6 +253,7 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
           destination={destination}
           setDestination={setDestination}
           onSwapStations={onSwapStations}
+          frequentStations={frequentStations}
           travelTime={travelTime}
           setTravelTime={setTravelTime}
           bufferMinutes={bufferMinutes}
@@ -242,6 +265,7 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
           onSelectTrip={onSelectTrip}
           requestedStep={requestedStep}
           onStepRequestHandled={onStepRequestHandled}
+          weatherMode={weatherMode}
           onLockPlan={() => onAnalyze()}
         />
       </section>
@@ -267,6 +291,8 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
             </svg>
           </div>
         </div>
+
+        <StepFreeAccessPanel guidance={analysisResult?.stepFreeAccess} />
 
         {/* Monsoon / Weather Mode Toggle */}
         <div className="bg-[#111827]/80 backdrop-blur-xl rounded-3xl border border-slate-800 p-4 shadow-xl space-y-3">
@@ -370,6 +396,28 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
             className="w-full bg-[#0b0f19] border border-slate-800 rounded-xl p-3 text-xs font-mono text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 leading-relaxed shadow-inner"
           />
 
+          {!rawAdvisoriesText.trim() && (
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Quick-start sample advisories">
+              {EMPTY_ADVISORY_SAMPLES.map((sample) => (
+                <button
+                  key={sample.id}
+                  type="button"
+                  onClick={() => {
+                    setRawAdvisoriesText(sample.text);
+                    onAnalyze();
+                  }}
+                  className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700/80 transition-colors cursor-pointer"
+                >
+                  {sample.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <ParserDiagnostics text={rawAdvisoriesText} />
+
+          {advisoryTimeline}
+
           <button
             onClick={onAnalyze}
             disabled={isLoading}
@@ -379,6 +427,8 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
             <span>{isLoading ? t('workbench.advisory.analyzing') : t('workbench.advisory.runAnalysis')}</span>
           </button>
         </div>
+
+        <AdvisoryList alerts={analysisResult?.matchedAlerts ?? []} />
 
         {/* Real-Time Impact Summary Card */}
         {analysisResult && (

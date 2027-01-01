@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { addStationAnalysis, frequentStations, loadStationCounts } from './utils/frequentStations';
 import React, { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import { getInitialRouteState, useRouteQuerySync } from './hooks/useRouteQuerySync';
 import { useDocumentMeta } from './hooks/useDocumentMeta';
@@ -14,15 +15,25 @@ import {
 import { AnalysisResult, CommuteModeFilter, ScheduleRow, TimeShiftOption, WeatherMode } from './types/commute';
 import { Navbar } from './components/Navbar';
 import { HealthBanner } from './components/HealthBanner';
+import { AdvisoryTimeline } from './components/AdvisoryTimeline';
 import { useHealthCheck } from './hooks/useHealthCheck';
+import { useAdvisoryTimeline } from './hooks/useAdvisoryTimeline';
 import { SLIDER_DEBOUNCE_MS, TEXT_DEBOUNCE_MS, useDebounce } from './hooks/useDebounce';
 import { copyTextToClipboard } from './utils/clipboard';
 import { formatDebugSnapshotJson } from './utils/debugSnapshot';
 import { workspaceShortcut } from './utils/workspaceAccessibility';
+import { KeyboardShortcuts } from './components/KeyboardShortcuts';
 import { routeStatus } from './utils/routeStatus';
 import { areSameStation } from './utils/stationSelect';
+import {
+  createDefaultPlannerSnapshot,
+  PlannerSnapshot,
+  UNDO_TOAST_DURATION_MS,
+} from './utils/workbenchReset';
 import { OverviewWorkbench } from './components/OverviewWorkbench';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { InstallBanner } from './components/InstallBanner';
+import { UndoToast } from './components/UndoToast';
 import { I18nProvider, useI18n } from './i18n/I18nContext';
 
 // Secondary tabs load on first visit; the Route Workbench stays in the main bundle.
@@ -39,19 +50,28 @@ export default function App() {
   );
 }
 
+const weatherCycle = {
+  normal: { mode: 'light_rain', label: 'workbench.weather.lightRain' },
+  light_rain: { mode: 'heavy_rain', label: 'workbench.weather.heavyRain' },
+  heavy_rain: { mode: 'normal', label: 'workbench.weather.normal' },
+} as const;
+
 function AppShell() {
   const { t } = useI18n();
   const [activeView, setActiveView] = useState<number>(1);
+  const shortcutsRef = useRef<HTMLDialogElement>(null);
   const [debugCopied, setDebugCopied] = useState(false);
 
   const [initialRoute] = useState(getInitialRouteState);
   const [origin, setOrigin] = useState(initialRoute.origin);
   const [destination, setDestination] = useState(initialRoute.destination);
+  const [stationCounts, setStationCounts] = useState(loadStationCounts);
+  const lastAnalyzedRoute = useRef([initialRoute.origin, initialRoute.destination]);
   const [announcement, setAnnouncement] = useState('');
   const [travelTime, setTravelTime] = useState(initialRoute.travelTime);
-  useRouteQuerySync(origin, destination, travelTime);
+  const [weatherMode, setWeatherMode] = useState<WeatherMode>(initialRoute.weatherMode);
+  useRouteQuerySync(origin, destination, travelTime, weatherMode);
   useDocumentMeta(origin, destination, travelTime);
-  const [weatherMode, setWeatherMode] = useState<WeatherMode>('normal');
   const latestRequest = useRef(0);
   const shouldScrollResultsRef = useRef(false);
   const [resultsFocusTrigger, setResultsFocusTrigger] = useState(0);
@@ -74,10 +94,13 @@ function AppShell() {
   const debouncedTravelTime = useDebounce(travelTime, TEXT_DEBOUNCE_MS);
   const debouncedBufferMinutes = useDebounce(bufferMinutes, SLIDER_DEBOUNCE_MS);
   const debouncedAdvisoriesText = useDebounce(rawAdvisoriesText, TEXT_DEBOUNCE_MS);
+  const advisoryTimeline = useAdvisoryTimeline(debouncedAdvisoriesText);
   const [selectedTimeShift, setSelectedTimeShift] = useState<TimeShiftOption | null>(null);
   const [selectedTrip, setSelectedTrip] = useState<ScheduleRow | null>(null);
   const [plannerStepRequest, setPlannerStepRequest] = useState<{ step: number; nonce: number } | null>(null);
   const plannerStepNonceRef = useRef(0);
+  const [undoSnapshot, setUndoSnapshot] = useState<PlannerSnapshot | null>(null);
+  const undoTimerRef = useRef<number | null>(null);
 
   const handleSwapStations = () => {
     setOrigin(destination);
@@ -87,22 +110,38 @@ function AppShell() {
 
   useEffect(() => {
     const onWorkspaceKeyDown = (event: KeyboardEvent) => {
+      if (showApiSettings || shortcutsRef.current?.open) return;
       const action = workspaceShortcut(event);
       if (!action) return;
       event.preventDefault();
       if (action.type === 'view') {
         setActiveView(action.view);
         document.getElementById(`workspace-tab-${action.view}`)?.focus();
-      } else {
+      } else if (action.type === 'swap') {
         handleSwapStations();
+      } else if (action.type === 'search') {
+        setActiveView(1);
+        setPlannerStepRequest({ step: 1, nonce: ++plannerStepNonceRef.current });
+      } else if (action.type === 'weather') {
+        const next = weatherCycle[weatherMode];
+        setWeatherMode(next.mode);
+        setAnnouncement(t(next.label));
+      } else if (action.type === 'help') {
+        shortcutsRef.current?.showModal();
       }
     };
     window.addEventListener('keydown', onWorkspaceKeyDown);
     return () => window.removeEventListener('keydown', onWorkspaceKeyDown);
-  }, [origin, destination]);
+  }, [origin, destination, weatherMode, showApiSettings, t]);
 
   const messageTimer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(messageTimer.current), []);
+  useEffect(() => () => {
+    window.clearTimeout(messageTimer.current);
+    if (undoTimerRef.current !== null) {
+      window.clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+  }, []);
 
   const announce = (message: string, explicit = false) => {
     window.clearTimeout(messageTimer.current);
@@ -141,6 +180,11 @@ function AppShell() {
       });
       if (controller.signal.aborted || request !== latestRequest.current) return;
       setAnalysisResult(res);
+      const [lastOrigin, lastDestination] = lastAnalyzedRoute.current;
+      if (focusResults || origin !== lastOrigin || destination !== lastDestination) {
+        setStationCounts(addStationAnalysis(stationCounts, [origin, destination]));
+        lastAnalyzedRoute.current = [origin, destination];
+      }
       announce(routeStatus(res), shouldScrollResultsRef.current);
       if (shouldScrollResultsRef.current) {
         shouldScrollResultsRef.current = false;
@@ -205,19 +249,73 @@ function AppShell() {
     setActiveView(1);
   };
 
+  const clearUndoToast = () => {
+    if (undoTimerRef.current !== null) {
+      window.clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+    setUndoSnapshot(null);
+  };
+
+  const applyPlannerSnapshot = (snapshot: PlannerSnapshot) => {
+    setOrigin(snapshot.origin);
+    setDestination(snapshot.destination);
+    setTravelTime(snapshot.travelTime);
+    setBufferMinutes(snapshot.bufferMinutes);
+    setModeFilter(snapshot.modeFilter);
+    setRawAdvisoriesText(snapshot.rawAdvisoriesText);
+    setWeatherMode(snapshot.weatherMode);
+    setSelectedTimeShift(snapshot.selectedTimeShift);
+    setSelectedTrip(snapshot.selectedTrip);
+  };
+
   const handleResetPlanner = () => {
-    setOrigin('Bhandup');
-    setDestination('CSMT');
-    setTravelTime('12:30 PM');
-    setBufferMinutes(30);
-    setModeFilter('All');
-    setRawAdvisoriesText(SUNDAY_MEGA_BLOCK_PACK);
-    setWeatherMode('normal');
-    setSelectedTimeShift(null);
-    setSelectedTrip(null);
+    clearUndoToast();
+    applyPlannerSnapshot(createDefaultPlannerSnapshot(SUNDAY_MEGA_BLOCK_PACK));
     setPlannerStepRequest(null);
     setActiveView(1);
     setAnnouncement(t('app.announcements.plannerReset'));
+  };
+
+  const handleClearStaleAdvisories = () => {
+    // The debounced analysis effect picks up the shorter text and recalculates the route.
+    setRawAdvisoriesText(advisoryTimeline.pruneStale(rawAdvisoriesText));
+    setAnnouncement(t('app.announcements.staleAdvisoriesCleared'));
+  };
+
+  const handleResetWorkbench = () => {
+    const previousState: PlannerSnapshot = {
+      origin,
+      destination,
+      travelTime,
+      bufferMinutes,
+      modeFilter,
+      weatherMode,
+      rawAdvisoriesText,
+      selectedTimeShift,
+      selectedTrip,
+    };
+
+    if (undoTimerRef.current !== null) {
+      window.clearTimeout(undoTimerRef.current);
+    }
+
+    applyPlannerSnapshot(createDefaultPlannerSnapshot(SUNDAY_MEGA_BLOCK_PACK));
+    setPlannerStepRequest(null);
+    setUndoSnapshot(previousState);
+    announce('Workbench reset to defaults. Undo available for 5 seconds.', true);
+
+    undoTimerRef.current = window.setTimeout(() => {
+      setUndoSnapshot(null);
+      undoTimerRef.current = null;
+    }, UNDO_TOAST_DURATION_MS);
+  };
+
+  const handleUndoReset = () => {
+    if (!undoSnapshot) return;
+    applyPlannerSnapshot(undoSnapshot);
+    clearUndoToast();
+    announce('Previous workbench state restored.', true);
   };
 
   const localizedTabSkeleton = (
@@ -313,6 +411,7 @@ function AppShell() {
               destination={destination}
               setDestination={setDestination}
               onSwapStations={handleSwapStations}
+              frequentStations={frequentStations(stationCounts)}
               travelTime={travelTime}
               setTravelTime={setTravelTime}
               bufferMinutes={bufferMinutes}
@@ -321,12 +420,20 @@ function AppShell() {
               setModeFilter={setModeFilter}
               rawAdvisoriesText={rawAdvisoriesText}
               setRawAdvisoriesText={setRawAdvisoriesText}
+              advisoryTimeline={
+                <AdvisoryTimeline
+                  entries={advisoryTimeline.entries}
+                  nowMs={advisoryTimeline.nowMs}
+                  onClearStale={handleClearStaleAdvisories}
+                />
+              }
               analysisResult={analysisResult}
               isLoading={isLoading}
               onAnalyze={() => handleAnalyze(true)}
               resultsFocusTrigger={resultsFocusTrigger}
               weatherMode={weatherMode}
               setWeatherMode={setWeatherMode}
+              onResetWorkbench={handleResetWorkbench}
               onJumpView={(v) => setActiveView(v)}
               selectedTrip={selectedTrip}
               onSelectTrip={(trip) => { setSelectedTrip(trip); setTravelTime(trip.adjustedDeparture); }}
@@ -393,7 +500,10 @@ function AppShell() {
           </ErrorBoundary>
         </main>
 
+        <InstallBanner />
+
         <footer className="max-w-[1440px] w-full mx-auto px-6 pb-6 flex items-center justify-end gap-3 text-xs text-slate-500 print:hidden">
+          <KeyboardShortcuts dialogRef={shortcutsRef} />
           {debugCopied && (
             <span role="status" className="font-semibold text-emerald-700">
               {t('app.copied')}
@@ -425,6 +535,14 @@ function AppShell() {
             {t('app.copyDebugState')}
           </button>
         </footer>
+
+        {undoSnapshot && (
+          <UndoToast
+            message="Workbench reset to defaults."
+            onUndo={handleUndoReset}
+            onDismiss={clearUndoToast}
+          />
+        )}
       </div>
   );
 }

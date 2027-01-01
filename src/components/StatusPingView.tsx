@@ -118,16 +118,18 @@ export const StatusPingView: React.FC<StatusPingViewProps> = ({
         />
         <Segmented
           label="Tone"
-          options={[['casual', 'Casual / Friends'], ['formal', 'Formal / Work']]}
+          options={[['casual', 'Casual / Friends'], ['formal', 'Formal / Work'], ['hinglish', 'Hinglish']]}
           value={tone}
           onChange={(value) => { setTone(value); setCustomMsg(''); }}
         />
-        <Segmented
-          label="Language"
-          options={[['en', 'English'], ['mr', 'मराठी'], ['hi', 'हिन्दी']]}
-          value={language}
-          onChange={(value) => { setLanguage(value); setCustomMsg(''); }}
-        />
+        {tone !== 'hinglish' && (
+          <Segmented
+            label="Language"
+            options={[['en', 'English'], ['mr', 'मराठी'], ['hi', 'हिन्दी']]}
+            value={language}
+            onChange={(value) => { setLanguage(value); setCustomMsg(''); }}
+          />
+        )}
 
         {/* Editable Message Box */}
         <div className="space-y-2">

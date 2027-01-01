@@ -25,6 +25,8 @@ export interface WaterloggingHotspot {
   stations: string[];
   /** Position on the schematic map: a point between two nodes, plus a nudge to avoid overlaps. */
   anchor?: { from: string; to: string; ratio: number; dx?: number; dy?: number };
+  /** Verified alternative rail or BEST bus bypass, only set when documented in the repository. */
+  alternateBypass?: string;
 }
 
 export const waterloggingHotspots: WaterloggingHotspot[] = [

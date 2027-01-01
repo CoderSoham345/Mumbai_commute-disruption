@@ -7,7 +7,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import {
   DEFAULT_LOCALE,
   isSupportedLocale,
-  loadStoredLocale,
+  resolveInitialLocale,
   saveStoredLocale,
   translate,
   type Locale,
@@ -36,7 +36,7 @@ export interface I18nProviderProps {
 
 export const I18nProvider: React.FC<I18nProviderProps> = ({ initialLocale, children }) => {
   const [locale, setLocaleState] = useState<Locale>(() =>
-    isSupportedLocale(initialLocale) ? initialLocale : loadStoredLocale(),
+    isSupportedLocale(initialLocale) ? initialLocale : resolveInitialLocale(),
   );
 
   const setLocale = useCallback((next: Locale) => {
