@@ -352,9 +352,15 @@ export function analyzeCommuteLocal(request: AnalyzeInput): AnalysisResult {
   const best = timeShifts.find(o => o.status === 'Avoids Block') ?? timeShifts[0]; best.isBestWindow = true;
   const schedules: ScheduleRow[] = [];
   const routePath = inferTripRoutePath(request.origin, request.destination) ?? undefined;
+  const GENERATED_TRAIN_TAGS: ScheduleRow['metadataTags'][] = [
+    ['15-Car'],
+    ['12-Car', 'Ladies Special'],
+    ['12-Car', 'AC Local'],
+    ['15-Car'],
+  ];
   if (mode !== 'BEST') for (let i = 0; i < 4; i++) {
     const time = formatClock(dep + (i - 1) * 15), blocked = impacted && i === 2;
-    schedules.push({ id: `train-${request.origin}-${request.destination}-${i}`, mode: 'Train', lineOrRoute: `${i % 2 ? 'Slow' : 'Fast'} Local · ${i + 1}`, routePath, trainType: i % 2 ? 'Slow' : 'Fast', scheduledDeparture: time, adjustedDeparture: time, durationMins: 45, adjustedDurationMins: blocked ? 70 : 45, status: blocked ? 'Cancelled' : 'Available', statusNote: blocked ? 'Affected by matched advisory' : 'Scheduled service', platformOrFrequency: `Platform ${(i % 3) + 1}` });
+    schedules.push({ id: `train-${request.origin}-${request.destination}-${i}`, mode: 'Train', lineOrRoute: `${i % 2 ? 'Slow' : 'Fast'} Local · ${i + 1}`, routePath, trainType: i % 2 ? 'Slow' : 'Fast', metadataTags: GENERATED_TRAIN_TAGS[i], scheduledDeparture: time, adjustedDeparture: time, durationMins: 45, adjustedDurationMins: blocked ? 70 : 45, status: blocked ? 'Cancelled' : 'Available', statusNote: blocked ? 'Affected by matched advisory' : 'Scheduled service', platformOrFrequency: `Platform ${(i % 3) + 1}` });
   }
   const feederRoutes = assessBestFeeders(request.origin, request.destination);
   if (mode !== 'Train') feederRoutes.forEach((feeder, i) => {

@@ -12,6 +12,7 @@ export type CommuteModeFilter = 'All' | 'Train' | 'BEST';
 export type WeatherMode = 'normal' | 'light_rain' | 'heavy_rain';
 export type TrackType = 'FAST' | 'SLOW' | 'ALL';
 export type DirectionType = 'UP' | 'DOWN' | 'BOTH';
+export type TrainMetadataTag = '12-Car' | '15-Car' | 'AC Local' | 'Ladies Special';
 
 export interface StationNode {
   id: string;
@@ -112,6 +113,8 @@ export interface ScheduleRow {
   lineOrRoute: string;
   routePath?: TransitRoutePath;
   trainType?: 'Slow' | 'Fast' | 'Semi-Fast' | 'AC Local';
+  /** Optional rake / coach metadata tags (e.g. '12-Car', '15-Car', 'AC Local', 'Ladies Special'). */
+  metadataTags?: TrainMetadataTag[];
   scheduledDeparture: string;
   adjustedDeparture: string;
   durationMins: number;

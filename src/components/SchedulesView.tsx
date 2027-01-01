@@ -4,9 +4,10 @@
  */
 
 import React, { useState } from 'react';
-import { ScheduleRow } from '../types/commute';
+import { ScheduleRow, TrainMetadataTag } from '../types/commute';
 import { formatCount } from '../utils/formatCount';
 import { estimateCrowdComfort, estimateCrowdTrend, inferRailDirection, type CrowdLevel } from '../utils/crowdComfort';
+import { TrainMetadataBadges, getScheduleMetadataTags } from './TrainMetadataBadges';
 
 const crowdStyle = {
   Low: { y: 13, color: '#4ADE80' },
@@ -33,12 +34,15 @@ function CrowdSparkline({ levels }: { levels: readonly [CrowdLevel, CrowdLevel, 
   );
 }
 
+export type ScheduleTagFilter = 'All' | TrainMetadataTag;
+
 export interface ScheduleFilterState {
   searchQuery: string;
   serviceFilter: 'All' | 'Train' | 'BEST';
   trackFilter: 'All' | 'Fast' | 'Slow';
   directionFilter: 'All' | 'Up' | 'Down';
   crowdFilter: 'All' | CrowdLevel;
+  tagFilter?: ScheduleTagFilter;
 }
 
 /** Maps unambiguous rail corridor direction to Mumbai railway Up (inbound) / Down (outbound). */
@@ -57,9 +61,15 @@ export function filterSchedules(
 ): ScheduleRow[] {
   const query = filters.searchQuery.trim().toLowerCase();
   const tripDirection = filters.directionFilter === 'All' ? null : getTripDirectionLabel(origin, destination);
+  const activeTagFilter = filters.tagFilter ?? 'All';
 
   return rows.filter((row) => {
     if (filters.serviceFilter !== 'All' && row.mode !== filters.serviceFilter) return false;
+
+    if (activeTagFilter !== 'All') {
+      if (row.mode !== 'Train') return false;
+      if (!getScheduleMetadataTags(row).includes(activeTagFilter)) return false;
+    }
 
     if (filters.trackFilter !== 'All') {
       if (row.mode !== 'Train') return false;
@@ -90,6 +100,7 @@ export function filterSchedules(
         row.platformOrFrequency,
         row.status,
         row.statusNote,
+        ...getScheduleMetadataTags(row),
       ].join(' ').toLowerCase();
       if (!haystack.includes(query)) return false;
     }
@@ -116,6 +127,7 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
   const [trackFilter, setTrackFilter] = useState<'All' | 'Fast' | 'Slow'>('All');
   const [directionFilter, setDirectionFilter] = useState<'All' | 'Up' | 'Down'>('All');
   const [crowdFilter, setCrowdFilter] = useState<'All' | CrowdLevel>('All');
+  const [tagFilter, setTagFilter] = useState<ScheduleTagFilter>('All');
   const [selectedRow, setSelectedRow] = useState<ScheduleRow | null>(null);
 
   const fallbackSchedules: ScheduleRow[] = schedules.length > 0 ? schedules : [
@@ -123,6 +135,7 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
       id: 'sch-1',
       mode: 'Train',
       lineOrRoute: 'Central Fast Local',
+      metadataTags: ['15-Car'],
       scheduledDeparture: travelTime,
       adjustedDeparture: travelTime,
       durationMins: 38,
@@ -135,6 +148,7 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
       id: 'sch-2',
       mode: 'Train',
       lineOrRoute: 'Central Slow Local',
+      metadataTags: ['12-Car', 'Ladies Special'],
       scheduledDeparture: '08:45 AM',
       adjustedDeparture: '08:50 AM',
       durationMins: 46,
@@ -160,7 +174,7 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
   const tripDirection = getTripDirectionLabel(origin, destination);
   const visibleSchedules = filterSchedules(
     fallbackSchedules,
-    { searchQuery, serviceFilter, trackFilter, directionFilter, crowdFilter },
+    { searchQuery, serviceFilter, trackFilter, directionFilter, crowdFilter, tagFilter },
     origin,
     destination,
   );
@@ -169,7 +183,8 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
     serviceFilter !== 'All' ||
     trackFilter !== 'All' ||
     directionFilter !== 'All' ||
-    crowdFilter !== 'All';
+    crowdFilter !== 'All' ||
+    tagFilter !== 'All';
 
   const handleClearFilters = () => {
     onFiltersReset?.();
@@ -178,6 +193,7 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
     setTrackFilter('All');
     setDirectionFilter('All');
     setCrowdFilter('All');
+    setTagFilter('All');
   };
 
   const handleSelectRow = (row: ScheduleRow) => {
@@ -263,6 +279,21 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
           ))}
         </div>
 
+        <div role="group" aria-label="Filter schedules by coach or special" className="flex flex-wrap items-center gap-1.5">
+          <span className="text-slate-400 font-bold mr-0.5">Coach:</span>
+          {(['All', 'AC Local', 'Ladies Special', '12-Car', '15-Car'] as const).map(tag => (
+            <button
+              key={tag}
+              type="button"
+              aria-pressed={tagFilter === tag}
+              onClick={() => setTagFilter(tag)}
+              className={`px-2.5 py-1 rounded-full font-bold transition-all ${tagFilter === tag ? 'bg-indigo-600 text-white' : 'bg-[#0b0f19] text-slate-400 border border-slate-800 hover:text-slate-200'}`}
+            >
+              {tag}
+            </button>
+          ))}
+        </div>
+
         <button
           type="button"
           onClick={handleClearFilters}
@@ -332,6 +363,7 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
                         >
                           {row.lineOrRoute}
                         </button>
+                        <TrainMetadataBadges schedule={row} className="mt-1" />
                       </td>
                       <td className="p-3.5 text-slate-300">{origin} → {destination}</td>
                       <td className="p-3.5 font-mono text-slate-400">{row.scheduledDeparture}</td>
