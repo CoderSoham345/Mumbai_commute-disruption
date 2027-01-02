@@ -14,10 +14,12 @@ import {
   ArrowRight,
   BookmarkPlus,
   RotateCcw,
-  X
+  X,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 import { SUNDAY_MEGA_BLOCK_PACK, WEEKDAY_PEAK_PACK } from '../services/commuteAnalyzer';
-import { loadAllPresets, saveCustomPreset, deleteCustomPreset, type CommutePreset } from '../data/presets';
+import { loadAllPresets, saveCustomPreset, deleteCustomPreset, reorderSavedTrips, type CommutePreset } from '../data/presets';
 import { AnalysisResult, CommuteModeFilter, ScheduleRow, WeatherMode } from '../types/commute';
 import { getWaterloggingHubInfo } from '../services/waterloggingRisk';
 import { shouldShowMonsoonNudge } from '../utils/monsoonNudge';
@@ -26,6 +28,8 @@ import { AdvisoryList } from './AdvisoryList';
 import { ParserDiagnostics } from './ParserDiagnostics';
 import { EMPTY_ADVISORY_SAMPLES } from '../utils/emptyAdvisorySamples';
 import { StepFreeAccessPanel } from './StepFreeAccessPanel';
+import { WeeklyCommuteSnapshot } from './WeeklyCommuteSnapshot';
+import type { LockedTripEntry } from '../utils/commuteHistory';
 import { useI18n } from '../i18n/I18nContext';
 
 interface OverviewWorkbenchProps {
@@ -56,9 +60,15 @@ interface OverviewWorkbenchProps {
   weatherMode: WeatherMode;
   setWeatherMode: (mode: WeatherMode) => void;
   onResetWorkbench?: () => void;
+ feat/285-monsoon-severity-nudge
   monsoonNudgeDismissed?: boolean;
   onDismissMonsoonNudge?: () => void;
   currentDate?: Date;
+
+  commuteHistory?: readonly LockedTripEntry[];
+  onClearCommuteHistory?: () => void;
+  onRecordLockedTrip?: (info: { departureTime: string; shiftedMinutes: number; estimatedMinutesSaved: number }) => void;
+ main
 }
 
 export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
@@ -89,9 +99,15 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
   weatherMode,
   setWeatherMode,
   onResetWorkbench,
+ feat/285-monsoon-severity-nudge
   monsoonNudgeDismissed,
   onDismissMonsoonNudge,
   currentDate,
+
+  commuteHistory = [],
+  onClearCommuteHistory = () => {},
+  onRecordLockedTrip,
+ main
 }) => {
   const { t } = useI18n();
   const [localNudgeDismissed, setLocalNudgeDismissed] = useState(false);
@@ -111,6 +127,12 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
   const [presets, setPresets] = useState<CommutePreset[]>(() => loadAllPresets());
   const [isSavingPreset, setIsSavingPreset] = useState(false);
   const [newPresetName, setNewPresetName] = useState('');
+  const [dragOverPresetId, setDragOverPresetId] = useState<string | null>(null);
+  const [presetAnnouncement, setPresetAnnouncement] = useState('');
+  const draggedPresetIdRef = useRef<string | null>(null);
+  const pendingPresetFocusRef = useRef<string | null>(null);
+  const presetControlRefs = useRef(new Map<string, HTMLButtonElement>());
+  const savedTrips = presets.filter(preset => preset.isCustom);
   const resultsCardRef = useRef<HTMLDivElement | null>(null);
   const resultsHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const lastHandledTriggerRef = useRef(resultsFocusTrigger);
@@ -149,6 +171,83 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
 
   const handleDeletePreset = (id: string) => {
     setPresets(deleteCustomPreset(id));
+  };
+
+  useEffect(() => {
+    const key = pendingPresetFocusRef.current;
+    if (!key) return;
+    pendingPresetFocusRef.current = null;
+    presetControlRefs.current.get(key)?.focus();
+  }, [presets]);
+
+  const setPresetControlRef = (key: string, el: HTMLButtonElement | null) => {
+    if (el) presetControlRefs.current.set(key, el);
+    else presetControlRefs.current.delete(key);
+  };
+
+  const applySavedOrder = (order: string[], movedId: string) => {
+    setPresets(reorderSavedTrips(order));
+    const moved = presets.find(preset => preset.id === movedId);
+    if (moved) {
+      setPresetAnnouncement(t('workbench.savedTrips.moveAnnouncement', {
+        label: moved.label,
+        position: order.indexOf(movedId) + 1,
+        total: order.length,
+      }));
+    }
+  };
+
+  const moveSavedTrip = (id: string, delta: -1 | 1) => {
+    const order = savedTrips.map(preset => preset.id);
+    const from = order.indexOf(id);
+    const to = from + delta;
+    if (from < 0 || to < 0 || to >= order.length) return;
+    [order[from], order[to]] = [order[to], order[from]];
+    // If the pressed button becomes disabled at an end, keep focus on the opposite control.
+    const control = delta < 0
+      ? (to > 0 ? 'left' : 'right')
+      : (to < order.length - 1 ? 'right' : 'left');
+    pendingPresetFocusRef.current = `${id}:${control}`;
+    applySavedOrder(order, id);
+  };
+
+  const handlePresetDragStart = (e: React.DragEvent<HTMLDivElement>, id: string) => {
+    draggedPresetIdRef.current = id;
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', id);
+  };
+
+  const handlePresetDragOver = (e: React.DragEvent<HTMLDivElement>, id: string) => {
+    if (!draggedPresetIdRef.current || draggedPresetIdRef.current === id) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    setDragOverPresetId(prev => (prev === id ? prev : id));
+  };
+
+  const handlePresetDragLeave = (e: React.DragEvent<HTMLDivElement>, id: string) => {
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+    setDragOverPresetId(prev => (prev === id ? null : prev));
+  };
+
+  const handlePresetDrop = (e: React.DragEvent<HTMLDivElement>, targetId: string) => {
+    e.preventDefault();
+    const sourceId = draggedPresetIdRef.current || e.dataTransfer.getData('text/plain');
+    draggedPresetIdRef.current = null;
+    setDragOverPresetId(null);
+    if (!sourceId || sourceId === targetId) return;
+    const order = savedTrips.map(preset => preset.id);
+    const from = order.indexOf(sourceId);
+    const to = order.indexOf(targetId);
+    if (from < 0 || to < 0) return;
+    order.splice(from, 1);
+    order.splice(to, 0, sourceId);
+    pendingPresetFocusRef.current = `${sourceId}:apply`;
+    applySavedOrder(order, sourceId);
+  };
+
+  const handlePresetDragEnd = () => {
+    draggedPresetIdRef.current = null;
+    setDragOverPresetId(null);
   };
 
   return (
@@ -200,34 +299,67 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
             <span>{t('workbench.savedTrips.label')}</span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {presets.map(preset => (
-              <div
-                key={preset.id}
-                className={`inline-flex items-center rounded-full border text-[11px] font-medium transition-colors ${
-                  preset.isCustom
-                    ? 'bg-emerald-950/40 border-emerald-800 text-emerald-300'
-                    : 'bg-[#1f2937] border-slate-700 text-slate-300'
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => handleApplyPreset(preset)}
-                  className="px-2.5 py-1 hover:underline text-left"
+            {presets.map(preset => {
+              const savedIndex = preset.isCustom ? savedTrips.findIndex(trip => trip.id === preset.id) : -1;
+              const isDragOver = preset.isCustom && dragOverPresetId === preset.id;
+              return (
+                <div
+                  key={preset.id}
+                  draggable={Boolean(preset.isCustom)}
+                  onDragStart={preset.isCustom ? e => handlePresetDragStart(e, preset.id) : undefined}
+                  onDragOver={preset.isCustom ? e => handlePresetDragOver(e, preset.id) : undefined}
+                  onDragLeave={preset.isCustom ? e => handlePresetDragLeave(e, preset.id) : undefined}
+                  onDrop={preset.isCustom ? e => handlePresetDrop(e, preset.id) : undefined}
+                  onDragEnd={preset.isCustom ? handlePresetDragEnd : undefined}
+                  className={`inline-flex items-center rounded-full border text-[11px] font-medium transition-colors ${
+                    preset.isCustom
+                      ? 'bg-emerald-950/40 border-emerald-800 text-emerald-300 cursor-grab active:cursor-grabbing'
+                      : 'bg-[#1f2937] border-slate-700 text-slate-300'
+                  } ${isDragOver ? 'ring-2 ring-indigo-400' : ''}`}
                 >
-                  {preset.label}
-                </button>
-                {preset.isCustom && (
                   <button
                     type="button"
-                    onClick={() => handleDeletePreset(preset.id)}
-                    aria-label={t('workbench.savedTrips.deletePresetAria', { label: preset.label })}
-                    className="pr-2 pl-0.5 py-1 text-emerald-400 hover:text-rose-400 transition-colors"
+                    ref={el => setPresetControlRef(`${preset.id}:apply`, el)}
+                    onClick={() => handleApplyPreset(preset)}
+                    className="px-2.5 py-1 hover:underline text-left"
                   >
-                    <X className="w-3 h-3" />
+                    {preset.label}
                   </button>
-                )}
-              </div>
-            ))}
+                  {preset.isCustom && (
+                    <>
+                      <button
+                        type="button"
+                        ref={el => setPresetControlRef(`${preset.id}:left`, el)}
+                        onClick={() => moveSavedTrip(preset.id, -1)}
+                        disabled={savedIndex <= 0}
+                        aria-label={t('workbench.savedTrips.moveLeftAria', { label: preset.label })}
+                        className="pl-0.5 pr-0 py-1 text-emerald-400 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                      >
+                        <ChevronLeft className="w-3 h-3" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        ref={el => setPresetControlRef(`${preset.id}:right`, el)}
+                        onClick={() => moveSavedTrip(preset.id, 1)}
+                        disabled={savedIndex < 0 || savedIndex >= savedTrips.length - 1}
+                        aria-label={t('workbench.savedTrips.moveRightAria', { label: preset.label })}
+                        className="pl-0 pr-0.5 py-1 text-emerald-400 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                      >
+                        <ChevronRight className="w-3 h-3" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeletePreset(preset.id)}
+                        aria-label={t('workbench.savedTrips.deletePresetAria', { label: preset.label })}
+                        className="pr-2 pl-0.5 py-1 text-emerald-400 hover:text-rose-400 transition-colors"
+                      >
+                        <X className="w-3 h-3" aria-hidden="true" />
+                      </button>
+                    </>
+                  )}
+                </div>
+              );
+            })}
             {!isSavingPreset ? (
               <button
                 type="button"
@@ -263,6 +395,7 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
               </form>
             )}
           </div>
+          <span role="status" aria-live="polite" className="sr-only">{presetAnnouncement}</span>
         </div>
 
         <TripPlannerPanel
@@ -285,6 +418,7 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
           onStepRequestHandled={onStepRequestHandled}
           weatherMode={weatherMode}
           onLockPlan={() => onAnalyze()}
+          onRecordLockedTrip={onRecordLockedTrip}
         />
       </section>
 
@@ -311,6 +445,11 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
         </div>
 
         <StepFreeAccessPanel guidance={analysisResult?.stepFreeAccess} />
+
+        <WeeklyCommuteSnapshot
+          history={commuteHistory}
+          onClearHistory={onClearCommuteHistory}
+        />
 
         {/* Monsoon / Weather Mode Toggle */}
         <div className="bg-[#111827]/80 backdrop-blur-xl rounded-3xl border border-slate-800 p-4 shadow-xl space-y-3">
