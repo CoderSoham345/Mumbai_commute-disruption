@@ -16,7 +16,9 @@ import {
   Copy,
   Check,
   Printer,
-  Compass
+  Compass,
+  ChevronDown,
+  IndianRupee
 } from 'lucide-react';
 import { CommuteModeFilter, ScheduleRow } from '../types/commute';
 import { STATION_OPTIONS } from '../utils/frequentStations';
@@ -36,7 +38,11 @@ import { analyzeTripTransfers } from '../engine/multiLegAnalyzer';
 import type { WeatherMode } from '../types/commute';
 import { useI18n } from '../i18n/I18nContext';
 import { getRouteTransferTips } from '../utils/transferTips';
+ fix/236-fare-estimator
+import { estimateFares } from '../utils/fareEstimator';
+
 import { buildCandidateDepartures } from '../utils/candidateDepartures';
+ main
 
 const CROWD_BADGE_CLASSES: Record<CrowdLevel, string> = {
   Low: 'bg-emerald-950/60 text-emerald-300 border-emerald-800',
@@ -92,11 +98,17 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
   const [stationValidationError, setStationValidationError] = useState<boolean>(false);
   const [copiedTripId, setCopiedTripId] = useState<string | null>(null);
   const [copyErrorTripId, setCopyErrorTripId] = useState<string | null>(null);
+  const [fareOpen, setFareOpen] = useState<boolean>(false);
+  const [fareView, setFareView] = useState<'rail' | 'best'>(modeFilter === 'BEST' ? 'best' : 'rail');
   const copyTimerRef = useRef<number | null>(null);
   const isMountedRef = useRef(true);
   const lastHandledStepNonceRef = useRef<number | null>(null);
   const chooseRideHeadingRef = useRef<HTMLSpanElement | null>(null);
   const pendingShiftRef = useRef<{ time: string; oldSchedules: ScheduleRow[] } | null>(null);
+
+  useEffect(() => {
+    setFareView(modeFilter === 'BEST' ? 'best' : 'rail');
+  }, [modeFilter]);
 
   useEffect(() => {
     if (!requestedStep || requestedStep.nonce === lastHandledStepNonceRef.current) return;
@@ -169,6 +181,7 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
   const currentSliderMin = parseClock(travelTime) ?? 750;
   const journeyDirection = computeJourneyDirection(origin, destination);
   const isLateNight = currentSliderMin >= 1425 || currentSliderMin <= 30; // 23:45 to 00:30
+  const fare = estimateFares(origin, destination);
 
   const detectNearestStation = () => {
     if (!navigator.geolocation) { window.alert(t('planner.errors.geolocationUnavailable')); return; }
@@ -744,6 +757,111 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
                 </p>
               </div>
             )}
+
+            {/* Estimated Fare (collapsible) */}
+            <section
+              aria-label={t('planner.fare.title')}
+              className="max-w-2xl mx-auto rounded-2xl border border-slate-800 bg-slate-950/70 text-left print:max-w-none print:mx-0 print:rounded-lg print:border-slate-200 print:bg-[#f8fafc]"
+            >
+              <button
+                type="button"
+                onClick={() => setFareOpen((v) => !v)}
+                aria-expanded={fareOpen}
+                aria-controls="fare-estimator-panel"
+                className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left"
+              >
+                <span className="flex items-center gap-2">
+                  <IndianRupee className="w-4 h-4 text-emerald-400 print:text-[#0f172a]" aria-hidden="true" />
+                  <span className="text-sm font-bold text-white print:text-[#0f172a]">{t('planner.fare.title')}</span>
+                  <span className="text-[10px] font-semibold text-slate-400 print:text-slate-600">
+                    ({fare.distanceKm === null ? t('planner.fare.distanceUnknown') : t('planner.fare.distanceApprox', { km: String(fare.distanceKm) })})
+                  </span>
+                </span>
+                <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${fareOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+              </button>
+
+              <div
+                id="fare-estimator-panel"
+                className={fareOpen ? 'px-4 pb-4 space-y-3' : 'hidden print:block px-4 pb-4 space-y-3'}
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] text-slate-400 print:text-slate-600">{t('planner.fare.compare')}</span>
+                  <button
+                    type="button"
+                    onClick={() => setFareView('rail')}
+                    aria-pressed={fareView === 'rail'}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors ${fareView === 'rail' ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'}`}
+                  >
+                    {t('planner.fare.railOnly')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFareView('best')}
+                    aria-pressed={fareView === 'best'}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors ${fareView === 'best' ? 'bg-amber-600 text-white border-amber-500' : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'}`}
+                  >
+                    {t('planner.fare.bestFeeder')}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div className={`rounded-xl border p-3 ${fareView === 'rail' ? 'border-indigo-700 bg-indigo-950/30' : 'border-slate-800 bg-[#0b0f19] print:border-slate-200 print:bg-white'}`}>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2 print:text-slate-600">{t('planner.fare.railSingle')}</p>
+                    <dl className="space-y-1.5 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <dt className="text-slate-300 print:text-slate-700">{t('planner.fare.secondClass')}</dt>
+                        <dd className="font-mono font-bold text-white print:text-[#0f172a]">₹{fare.secondClass}</dd>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <dt className="text-slate-300 print:text-slate-700">{t('planner.fare.firstClass')}</dt>
+                        <dd className="font-mono font-bold text-white print:text-[#0f172a]">₹{fare.firstClass}</dd>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <dt className="text-slate-300 print:text-slate-700">{t('planner.fare.acLocal')}</dt>
+                        <dd className="font-mono font-bold text-white print:text-[#0f172a]">₹{fare.acLocal}</dd>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 border-t border-slate-800 pt-1.5 print:border-slate-200">
+                        <dt className="text-slate-400 print:text-slate-600">{t('planner.fare.returnLabel')}</dt>
+                        <dd className="font-mono font-semibold text-slate-200 print:text-[#0f172a]">₹{fare.secondClass * 2} / ₹{fare.firstClass * 2}</dd>
+                      </div>
+                    </dl>
+                  </div>
+
+                  <div className={`rounded-xl border p-3 ${fareView === 'best' ? 'border-amber-700 bg-amber-950/20' : 'border-slate-800 bg-[#0b0f19] print:border-slate-200 print:bg-white'}`}>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2 print:text-slate-600">{t('planner.fare.bestSingle')}</p>
+                    <dl className="space-y-1.5 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <dt className="text-slate-300 print:text-slate-700">{t('planner.fare.nonAcBus')}</dt>
+                        <dd className="font-mono font-bold text-white print:text-[#0f172a]">₹{fare.bestBus}</dd>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <dt className="text-slate-300 print:text-slate-700">{t('planner.fare.acBusTypical')}</dt>
+                        <dd className="font-mono font-bold text-white print:text-[#0f172a]">₹{Math.max(fare.bestBus * 2, 12)}</dd>
+                      </div>
+                      <p className="text-[10px] text-slate-500 pt-1 print:text-slate-600">{t('planner.fare.bestNote')}</p>
+                    </dl>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-800 bg-[#0b0f19] p-3 print:border-slate-200 print:bg-white">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2 print:text-slate-600">{t('planner.fare.monthlyPass')}</p>
+                  <dl className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <dt className="text-slate-300 print:text-slate-700">{t('planner.fare.monthlySecond')}</dt>
+                      <dd className="font-mono font-bold text-white print:text-[#0f172a]">₹{fare.monthlySecondClass}</dd>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <dt className="text-slate-300 print:text-slate-700">{t('planner.fare.monthlyFirst')}</dt>
+                      <dd className="font-mono font-bold text-white print:text-[#0f172a]">₹{fare.monthlyFirstClass}</dd>
+                    </div>
+                  </dl>
+                </div>
+
+                <p className="text-[10px] leading-relaxed text-slate-500 print:text-slate-600">
+                  {t('planner.fare.indicativeNote')}
+                </p>
+              </div>
+            </section>
 
             {/* Print-only ticket header */}
             <header className="hidden print:flex items-start justify-between gap-4 border-b border-slate-200 pb-4">

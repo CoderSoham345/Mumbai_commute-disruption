@@ -232,6 +232,27 @@
       "toSrOnly": "to",
       "button": "Shift Departure",
       "buttonAria": "Shift Departure to {{departure}}"
+    },
+    "fare": {
+      "title": "Estimated Fare",
+      "distanceUnknown": "distance unavailable",
+      "distanceApprox": "~{{km}} km",
+      "compare": "Compare:",
+      "railOnly": "Rail only",
+      "bestFeeder": "BEST feeder",
+      "railSingle": "Suburban Rail (single)",
+      "secondClass": "Second Class",
+      "firstClass": "First Class",
+      "acLocal": "AC Local",
+      "returnLabel": "Return (2x single)",
+      "monthlyPass": "Monthly pass",
+      "monthlySecond": "Monthly (Second)",
+      "monthlyFirst": "Monthly (First)",
+      "bestSingle": "BEST feeder / bus (single)",
+      "nonAcBus": "Non-AC bus",
+      "acBusTypical": "AC bus (typical)",
+      "bestNote": "Feeder fares vary by route & distance slab.",
+      "indicativeNote": "Indicative estimates only — actual fares may vary by route, distance slab, and operator updates."
     }
   }
 }
