@@ -59,13 +59,7 @@
   border: 1px solid rgba(0, 0, 0, 0.08);
 }
 
- feat/196-hinglish-status-pings
-
- feat/131-smart-shift-suggestion
 /* Respect reduced motion preferences. */
-
- main
- main
 @media (prefers-reduced-motion: reduce) {
   .animate-pulse {
     animation: none;

@@ -12,6 +12,7 @@ export type CommuteModeFilter = 'All' | 'Train' | 'BEST';
 export type WeatherMode = 'normal' | 'light_rain' | 'heavy_rain';
 export type TrackType = 'FAST' | 'SLOW' | 'ALL';
 export type DirectionType = 'UP' | 'DOWN' | 'BOTH';
+export type TrainMetadataTag = '12-Car' | '15-Car' | 'AC Local' | 'Ladies Special';
 
 export interface StationNode {
   id: string;
@@ -136,6 +137,8 @@ export interface ScheduleRow {
   lineOrRoute: string;
   routePath?: TransitRoutePath;
   trainType?: 'Slow' | 'Fast' | 'Semi-Fast' | 'AC Local';
+  /** Optional rake / coach metadata tags (e.g. '12-Car', '15-Car', 'AC Local', 'Ladies Special'). */
+  metadataTags?: TrainMetadataTag[];
   scheduledDeparture: string;
   adjustedDeparture: string;
   durationMins: number;
@@ -205,6 +208,22 @@ export interface StationAccessAdvisory {
   source: 'curated-demo';
 }
 
+export type StepFreeAccessStatus =
+  | 'accessible'
+  | 'partial'
+  | 'unavailable'
+  | 'unknown';
+
+export interface StepFreeAccessGuidance {
+  station: string;
+  role: 'Origin' | 'Destination' | 'Transfer';
+  status: StepFreeAccessStatus;
+  note: string;
+  source?: string;
+  sourceUrl?: string;
+  lastVerified?: string;
+}
+
 export interface AnalyzeApiError {
   status: number | null;
   kind: 'validation' | 'rate-limit' | 'server' | 'malformed' | 'network';
@@ -214,9 +233,13 @@ export interface AnalyzeApiError {
 
 export interface AnalysisResult {
     stationAccessAdvisories?: StationAccessAdvisory[];
+  /** Curated step-free station information for the origin, destination, and transfer hubs. */
+  stepFreeAccess?: StepFreeAccessGuidance[];
 verdict: VerdictLevel;
   estimatedDelay: string;
   matchedCount: number;
+  /** Repeated notices folded into matchedAlerts. Absent from older backend responses. */
+  duplicatesMerged?: number;
   filteredCount: number;
   explanation: string;
   alternativeAction: string;

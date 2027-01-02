@@ -14,19 +14,30 @@ import {
   ArrowRight,
   BookmarkPlus,
   RotateCcw,
-  X
+  X,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 import { SUNDAY_MEGA_BLOCK_PACK, WEEKDAY_PEAK_PACK } from '../services/commuteAnalyzer';
-import { loadAllPresets, saveCustomPreset, deleteCustomPreset, type CommutePreset } from '../data/presets';
+import { loadAllPresets, saveCustomPreset, deleteCustomPreset, reorderSavedTrips, type CommutePreset } from '../data/presets';
 import { AnalysisResult, CommuteModeFilter, FeederLeg, ScheduleRow, WeatherMode } from '../types/commute';
 import { formatFeederLegLine } from '../engine/feederLeg';
 import { getWaterloggingHubInfo } from '../services/waterloggingRisk';
+import { shouldShowMonsoonNudge } from '../utils/monsoonNudge';
 import { TripPlannerPanel } from './TripPlannerPanel';
- feat/138-parser-diagnostics
+import { AdvisoryList } from './AdvisoryList';
 import { ParserDiagnostics } from './ParserDiagnostics';
-
+import { EMPTY_ADVISORY_SAMPLES } from '../utils/emptyAdvisorySamples';
+import { StepFreeAccessPanel } from './StepFreeAccessPanel';
+import { WeeklyCommuteSnapshot } from './WeeklyCommuteSnapshot';
+import type { LockedTripEntry } from '../utils/commuteHistory';
 import { useI18n } from '../i18n/I18nContext';
- main
+import {
+  AUTO_REFRESH_OPTIONS,
+  AutoRefreshInterval,
+  formatCountdown,
+  useAutoRefresh,
+} from '../hooks/useAutoRefresh';
 
 interface OverviewWorkbenchProps {
   origin: string;
@@ -43,9 +54,11 @@ interface OverviewWorkbenchProps {
   setModeFilter: (m: CommuteModeFilter) => void;
   rawAdvisoriesText: string;
   setRawAdvisoriesText: (t: string) => void;
+  advisoryTimeline?: React.ReactNode;
   analysisResult: AnalysisResult | null;
   isLoading: boolean;
   onAnalyze: () => void;
+  onAutoRefresh?: () => void;
   resultsFocusTrigger?: number;
   onJumpView: (viewId: number) => void;
   selectedTrip: ScheduleRow | null;
@@ -60,6 +73,12 @@ interface OverviewWorkbenchProps {
   weatherMode: WeatherMode;
   setWeatherMode: (mode: WeatherMode) => void;
   onResetWorkbench?: () => void;
+  monsoonNudgeDismissed?: boolean;
+  onDismissMonsoonNudge?: () => void;
+  currentDate?: Date;
+  commuteHistory?: readonly LockedTripEntry[];
+  onClearCommuteHistory?: () => void;
+  onRecordLockedTrip?: (info: { departureTime: string; shiftedMinutes: number; estimatedMinutesSaved: number }) => void;
 }
 
 export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
@@ -77,9 +96,11 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
   setModeFilter,
   rawAdvisoriesText,
   setRawAdvisoriesText,
+  advisoryTimeline,
   analysisResult,
   isLoading,
   onAnalyze,
+  onAutoRefresh,
   resultsFocusTrigger = 0,
   onJumpView,
   selectedTrip,
@@ -94,14 +115,44 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
   weatherMode,
   setWeatherMode,
   onResetWorkbench,
+  monsoonNudgeDismissed,
+  onDismissMonsoonNudge,
+  currentDate,
+  commuteHistory = [],
+  onClearCommuteHistory = () => {},
+  onRecordLockedTrip,
 }) => {
   const { t } = useI18n();
+  const {
+    intervalMinutes: autoRefreshMinutes,
+    setIntervalMinutes: setAutoRefreshMinutes,
+    remainingSeconds: autoRefreshRemaining,
+    isPaused: isAutoRefreshPaused,
+    resetCountdown,
+  } = useAutoRefresh({ onRefresh: onAutoRefresh ?? onAnalyze });
+  const [localNudgeDismissed, setLocalNudgeDismissed] = useState(false);
+  const isNudgeDismissed = monsoonNudgeDismissed ?? localNudgeDismissed;
+  const showMonsoonNudge = shouldShowMonsoonNudge({
+    weatherMode,
+    dismissed: isNudgeDismissed,
+    now: currentDate,
+  });
+  const handleDismissNudge = () => {
+    setLocalNudgeDismissed(true);
+    onDismissMonsoonNudge?.();
+  };
   const originHub = getWaterloggingHubInfo(origin, weatherMode);
   const destinationHub = getWaterloggingHubInfo(destination, weatherMode);
   const affectedHubs = [originHub, destinationHub].filter((hub): hub is NonNullable<typeof hub> => Boolean(hub));
   const [presets, setPresets] = useState<CommutePreset[]>(() => loadAllPresets());
   const [isSavingPreset, setIsSavingPreset] = useState(false);
   const [newPresetName, setNewPresetName] = useState('');
+  const [dragOverPresetId, setDragOverPresetId] = useState<string | null>(null);
+  const [presetAnnouncement, setPresetAnnouncement] = useState('');
+  const draggedPresetIdRef = useRef<string | null>(null);
+  const pendingPresetFocusRef = useRef<string | null>(null);
+  const presetControlRefs = useRef(new Map<string, HTMLButtonElement>());
+  const savedTrips = presets.filter(preset => preset.isCustom);
   const resultsCardRef = useRef<HTMLDivElement | null>(null);
   const resultsHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const lastHandledTriggerRef = useRef(resultsFocusTrigger);
@@ -140,6 +191,83 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
 
   const handleDeletePreset = (id: string) => {
     setPresets(deleteCustomPreset(id));
+  };
+
+  useEffect(() => {
+    const key = pendingPresetFocusRef.current;
+    if (!key) return;
+    pendingPresetFocusRef.current = null;
+    presetControlRefs.current.get(key)?.focus();
+  }, [presets]);
+
+  const setPresetControlRef = (key: string, el: HTMLButtonElement | null) => {
+    if (el) presetControlRefs.current.set(key, el);
+    else presetControlRefs.current.delete(key);
+  };
+
+  const applySavedOrder = (order: string[], movedId: string) => {
+    setPresets(reorderSavedTrips(order));
+    const moved = presets.find(preset => preset.id === movedId);
+    if (moved) {
+      setPresetAnnouncement(t('workbench.savedTrips.moveAnnouncement', {
+        label: moved.label,
+        position: order.indexOf(movedId) + 1,
+        total: order.length,
+      }));
+    }
+  };
+
+  const moveSavedTrip = (id: string, delta: -1 | 1) => {
+    const order = savedTrips.map(preset => preset.id);
+    const from = order.indexOf(id);
+    const to = from + delta;
+    if (from < 0 || to < 0 || to >= order.length) return;
+    [order[from], order[to]] = [order[to], order[from]];
+    // If the pressed button becomes disabled at an end, keep focus on the opposite control.
+    const control = delta < 0
+      ? (to > 0 ? 'left' : 'right')
+      : (to < order.length - 1 ? 'right' : 'left');
+    pendingPresetFocusRef.current = `${id}:${control}`;
+    applySavedOrder(order, id);
+  };
+
+  const handlePresetDragStart = (e: React.DragEvent<HTMLDivElement>, id: string) => {
+    draggedPresetIdRef.current = id;
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', id);
+  };
+
+  const handlePresetDragOver = (e: React.DragEvent<HTMLDivElement>, id: string) => {
+    if (!draggedPresetIdRef.current || draggedPresetIdRef.current === id) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    setDragOverPresetId(prev => (prev === id ? prev : id));
+  };
+
+  const handlePresetDragLeave = (e: React.DragEvent<HTMLDivElement>, id: string) => {
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+    setDragOverPresetId(prev => (prev === id ? null : prev));
+  };
+
+  const handlePresetDrop = (e: React.DragEvent<HTMLDivElement>, targetId: string) => {
+    e.preventDefault();
+    const sourceId = draggedPresetIdRef.current || e.dataTransfer.getData('text/plain');
+    draggedPresetIdRef.current = null;
+    setDragOverPresetId(null);
+    if (!sourceId || sourceId === targetId) return;
+    const order = savedTrips.map(preset => preset.id);
+    const from = order.indexOf(sourceId);
+    const to = order.indexOf(targetId);
+    if (from < 0 || to < 0) return;
+    order.splice(from, 1);
+    order.splice(to, 0, sourceId);
+    pendingPresetFocusRef.current = `${sourceId}:apply`;
+    applySavedOrder(order, sourceId);
+  };
+
+  const handlePresetDragEnd = () => {
+    draggedPresetIdRef.current = null;
+    setDragOverPresetId(null);
   };
 
   return (
@@ -191,34 +319,67 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
             <span>{t('workbench.savedTrips.label')}</span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {presets.map(preset => (
-              <div
-                key={preset.id}
-                className={`inline-flex items-center rounded-full border text-[11px] font-medium transition-colors ${
-                  preset.isCustom
-                    ? 'bg-emerald-950/40 border-emerald-800 text-emerald-300'
-                    : 'bg-[#1f2937] border-slate-700 text-slate-300'
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => handleApplyPreset(preset)}
-                  className="px-2.5 py-1 hover:underline text-left"
+            {presets.map(preset => {
+              const savedIndex = preset.isCustom ? savedTrips.findIndex(trip => trip.id === preset.id) : -1;
+              const isDragOver = preset.isCustom && dragOverPresetId === preset.id;
+              return (
+                <div
+                  key={preset.id}
+                  draggable={Boolean(preset.isCustom)}
+                  onDragStart={preset.isCustom ? e => handlePresetDragStart(e, preset.id) : undefined}
+                  onDragOver={preset.isCustom ? e => handlePresetDragOver(e, preset.id) : undefined}
+                  onDragLeave={preset.isCustom ? e => handlePresetDragLeave(e, preset.id) : undefined}
+                  onDrop={preset.isCustom ? e => handlePresetDrop(e, preset.id) : undefined}
+                  onDragEnd={preset.isCustom ? handlePresetDragEnd : undefined}
+                  className={`inline-flex items-center rounded-full border text-[11px] font-medium transition-colors ${
+                    preset.isCustom
+                      ? 'bg-emerald-950/40 border-emerald-800 text-emerald-300 cursor-grab active:cursor-grabbing'
+                      : 'bg-[#1f2937] border-slate-700 text-slate-300'
+                  } ${isDragOver ? 'ring-2 ring-indigo-400' : ''}`}
                 >
-                  {preset.label}
-                </button>
-                {preset.isCustom && (
                   <button
                     type="button"
-                    onClick={() => handleDeletePreset(preset.id)}
-                    aria-label={t('workbench.savedTrips.deletePresetAria', { label: preset.label })}
-                    className="pr-2 pl-0.5 py-1 text-emerald-400 hover:text-rose-400 transition-colors"
+                    ref={el => setPresetControlRef(`${preset.id}:apply`, el)}
+                    onClick={() => handleApplyPreset(preset)}
+                    className="px-2.5 py-1 hover:underline text-left"
                   >
-                    <X className="w-3 h-3" />
+                    {preset.label}
                   </button>
-                )}
-              </div>
-            ))}
+                  {preset.isCustom && (
+                    <>
+                      <button
+                        type="button"
+                        ref={el => setPresetControlRef(`${preset.id}:left`, el)}
+                        onClick={() => moveSavedTrip(preset.id, -1)}
+                        disabled={savedIndex <= 0}
+                        aria-label={t('workbench.savedTrips.moveLeftAria', { label: preset.label })}
+                        className="pl-0.5 pr-0 py-1 text-emerald-400 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                      >
+                        <ChevronLeft className="w-3 h-3" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        ref={el => setPresetControlRef(`${preset.id}:right`, el)}
+                        onClick={() => moveSavedTrip(preset.id, 1)}
+                        disabled={savedIndex < 0 || savedIndex >= savedTrips.length - 1}
+                        aria-label={t('workbench.savedTrips.moveRightAria', { label: preset.label })}
+                        className="pl-0 pr-0.5 py-1 text-emerald-400 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                      >
+                        <ChevronRight className="w-3 h-3" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeletePreset(preset.id)}
+                        aria-label={t('workbench.savedTrips.deletePresetAria', { label: preset.label })}
+                        className="pr-2 pl-0.5 py-1 text-emerald-400 hover:text-rose-400 transition-colors"
+                      >
+                        <X className="w-3 h-3" aria-hidden="true" />
+                      </button>
+                    </>
+                  )}
+                </div>
+              );
+            })}
             {!isSavingPreset ? (
               <button
                 type="button"
@@ -254,6 +415,7 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
               </form>
             )}
           </div>
+          <span role="status" aria-live="polite" className="sr-only">{presetAnnouncement}</span>
         </div>
 
         <TripPlannerPanel
@@ -281,12 +443,52 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
           onStepRequestHandled={onStepRequestHandled}
           weatherMode={weatherMode}
           onLockPlan={() => onAnalyze()}
+          onRecordLockedTrip={onRecordLockedTrip}
         />
       </section>
 
       {/* COLUMN 3: Intelligent Advisory Hub Sidebar (col-span-4) */}
       <section className="lg:col-span-4 space-y-6 print:hidden">
-        <div className="text-xs font-black text-slate-400 uppercase tracking-wider mb-1">{t('workbench.advisoryHubTitle')}</div>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+          <div className="text-xs font-black text-slate-400 uppercase tracking-wider">
+            {t('workbench.advisoryHubTitle')}
+          </div>
+          <div className="flex flex-col items-end gap-0.5">
+            <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-300">
+              <RefreshCw
+                className={`w-3 h-3 text-indigo-400 ${autoRefreshMinutes > 0 && !isAutoRefreshPaused && isLoading ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
+              <span className="text-slate-400">{t('workbench.autoRefresh.label')}</span>
+              <select
+                aria-label={t('workbench.autoRefresh.ariaLabel')}
+                value={autoRefreshMinutes}
+                onChange={(e) => setAutoRefreshMinutes(Number(e.target.value) as AutoRefreshInterval)}
+                className="bg-[#0b0f19] border border-slate-700/80 rounded-lg px-2 py-0.5 text-[11px] font-bold text-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer"
+              >
+                {AUTO_REFRESH_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt === 0
+                      ? t('workbench.autoRefresh.off')
+                      : t('workbench.autoRefresh.minutes', { count: opt })}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {autoRefreshMinutes > 0 && (
+              <span
+                className="text-[10px] font-mono text-slate-400"
+                data-testid="auto-refresh-countdown"
+              >
+                {isAutoRefreshPaused
+                  ? t('workbench.autoRefresh.paused')
+                  : t('workbench.autoRefresh.nextCheck', {
+                      time: formatCountdown(autoRefreshRemaining),
+                    })}
+              </span>
+            )}
+          </div>
+        </div>
 
         {/* Mini Map Preview Card */}
         <div className="bg-[#111827]/80 backdrop-blur-xl rounded-3xl border border-slate-800 p-4 shadow-xl overflow-hidden relative">
@@ -305,6 +507,13 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
             </svg>
           </div>
         </div>
+
+        <StepFreeAccessPanel guidance={analysisResult?.stepFreeAccess} />
+
+        <WeeklyCommuteSnapshot
+          history={commuteHistory}
+          onClearHistory={onClearCommuteHistory}
+        />
 
         {/* Monsoon / Weather Mode Toggle */}
         <div className="bg-[#111827]/80 backdrop-blur-xl rounded-3xl border border-slate-800 p-4 shadow-xl space-y-3">
@@ -341,6 +550,31 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
               );
             })}
           </div>
+          {showMonsoonNudge && (
+            <div
+              role="status"
+              aria-live="polite"
+              data-testid="monsoon-nudge-chip"
+              className="flex items-center justify-between gap-2 rounded-2xl border border-sky-500/40 bg-sky-950/50 px-3 py-2 text-[11px] text-sky-200"
+            >
+              <button
+                type="button"
+                onClick={() => setWeatherMode('heavy_rain')}
+                aria-label={t('workbench.weather.switchToHeavyAria')}
+                className="flex-1 text-left font-semibold hover:text-white underline-offset-2 hover:underline focus:outline-none focus:ring-2 focus:ring-sky-400 rounded"
+              >
+                {t('workbench.weather.monsoonNudge')}
+              </button>
+              <button
+                type="button"
+                onClick={handleDismissNudge}
+                aria-label={t('workbench.weather.dismissNudgeAria')}
+                className="p-0.5 rounded text-sky-300 hover:text-white hover:bg-sky-900/60 focus:outline-none focus:ring-2 focus:ring-sky-400 shrink-0"
+              >
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          )}
           {affectedHubs.length > 0 && (
             <div className="flex flex-wrap gap-1.5 pt-1">
               {affectedHubs.map(hub => (
@@ -408,10 +642,33 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
             className="w-full bg-[#0b0f19] border border-slate-800 rounded-xl p-3 text-xs font-mono text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 leading-relaxed shadow-inner"
           />
 
+          {!rawAdvisoriesText.trim() && (
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Quick-start sample advisories">
+              {EMPTY_ADVISORY_SAMPLES.map((sample) => (
+                <button
+                  key={sample.id}
+                  type="button"
+                  onClick={() => {
+                    setRawAdvisoriesText(sample.text);
+                    onAnalyze();
+                  }}
+                  className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700/80 transition-colors cursor-pointer"
+                >
+                  {sample.label}
+                </button>
+              ))}
+            </div>
+          )}
+
           <ParserDiagnostics text={rawAdvisoriesText} />
 
+          {advisoryTimeline}
+
           <button
-            onClick={onAnalyze}
+            onClick={() => {
+              resetCountdown();
+              onAnalyze();
+            }}
             disabled={isLoading}
             className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 hover:opacity-95 text-white font-bold text-xs shadow-lg transition-all flex items-center justify-center space-x-1.5"
           >
@@ -419,6 +676,8 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
             <span>{isLoading ? t('workbench.advisory.analyzing') : t('workbench.advisory.runAnalysis')}</span>
           </button>
         </div>
+
+        <AdvisoryList alerts={analysisResult?.matchedAlerts ?? []} />
 
         {/* Real-Time Impact Summary Card */}
         {analysisResult && (

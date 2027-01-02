@@ -24,20 +24,6 @@ export interface IcsExportInput {
   eventDate: Date;
 }
 
-export interface IcsTripEvent {
-  origin: string;
-  destination: string;
-  departureTime: string; // e.g. "08:30 AM" or "21:30"
-  arrivalTime: string;   // e.g. "09:15 AM" or "22:15"
-  date?: string;         // YYYY-MM-DD or defaults to today
-  summary?: string;
-  description?: string;
-  /** Optional last-mile BEST feeder leg appended to description and event end time. */
-  feederLeg?: FeederLeg | null;
-  /** Set true when `arrivalTime` already includes `feederLeg.totalMinutes`. */
-  feederIncludedInArrival?: boolean;
-}
-
 const IST_OFFSET_MS = 330 * 60_000;
 const DEFAULT_REMINDER_DURATION_MINS = 15;
 
@@ -163,58 +149,61 @@ export function createDepartureReminderIcs(input: IcsExportInput): string {
     .join('\r\n');
 }
 
-/**
- * Parses time string (e.g. "08:30 AM", "21:30") into { hours, minutes } in 24-hr format.
- */
-function parseTimeToHoursMins(timeStr: string): { hours: number; minutes: number } {
-  if (!timeStr) return { hours: 8, minutes: 30 };
-  const upper = timeStr.trim().toUpperCase();
-  const isPm = upper.includes('PM');
-  const isAm = upper.includes('AM');
-  const clean = upper.replace(/AM|PM/g, '').trim();
-  const [hStr, mStr] = clean.split(':');
-  let hours = parseInt(hStr, 10);
-  let minutes = parseInt(mStr || '0', 10);
-  if (isNaN(hours)) hours = 8;
-  if (isNaN(minutes)) minutes = 0;
-
-  if (isPm && hours < 12) hours += 12;
-  if (isAm && hours === 12) hours = 0;
-  return { hours, minutes };
+export interface IcsTripEvent {
+  origin: string;
+  destination: string;
+  departureTime: string; // e.g. "08:30 AM" or "21:30"
+  arrivalTime: string;   // e.g. "09:15 AM" or "22:15"
+  date?: string;         // YYYY-MM-DD in Asia/Kolkata, or defaults to Mumbai today
+  transferBufferMins?: number; // Additional transfer time not already included in arrivalTime
+  summary?: string;
+  description?: string;
+  /** Optional last-mile BEST feeder leg appended to description and event end time. */
+  feederLeg?: FeederLeg | null;
+  /** Set true when `arrivalTime` already includes `feederLeg.totalMinutes`. */
+  feederIncludedInArrival?: boolean;
 }
 
+function requireTripClockMinutes(raw: string): number {
+  const minutes = parseClockMinutes(raw);
+  if (minutes === null) throw new RangeError('Trip time must use a valid 12-hour or 24-hour clock');
+  return minutes;
+}
+
+const formatDate = (date: Date) => date.toISOString().replace(/[-:]/g, '').slice(0, 15);
+
 /**
- * Generates an iCalendar (.ics) string for the commute trip with Asia/Kolkata timezone awareness and midnight rollover handling.
+ * Generate a trip in Mumbai civil time, independent of the browser's local timezone.
+ * UTC date arithmetic below represents wall-clock fields, not the emitted event instant:
+ * the TZID on the event tells calendar clients to interpret those fields in Asia/Kolkata.
  */
-export function generateIcsContent(event: IcsTripEvent): string {
-  const baseDate = event.date ? new Date(event.date) : new Date();
-  if (isNaN(baseDate.getTime())) {
-    baseDate.setTime(Date.now());
+export function generateIcsContent(event: IcsTripEvent, now = new Date()): string {
+  const day = event.date ?? new Date(now.getTime() + IST_OFFSET_MS).toISOString().slice(0, 10);
+  const midnight = new Date(`${day}T00:00:00.000Z`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(midnight.getTime()) || midnight.toISOString().slice(0, 10) !== day) {
+    throw new RangeError('Trip date must be a valid YYYY-MM-DD calendar date');
   }
 
-  const dep = parseTimeToHoursMins(event.departureTime);
-  const arr = parseTimeToHoursMins(event.arrivalTime);
+  const dep = requireTripClockMinutes(event.departureTime);
+  const arr = requireTripClockMinutes(event.arrivalTime);
+  const transferBuffer = event.transferBufferMins ?? 0;
+  if (!Number.isSafeInteger(transferBuffer) || transferBuffer < 0) {
+    throw new RangeError('Transfer buffer must be a non-negative whole number of minutes');
+  }
+  const feederMinutes =
+    event.feederLeg && !event.feederIncludedInArrival
+      ? Math.max(0, Math.round(event.feederLeg.totalMinutes))
+      : 0;
 
-  const start = new Date(baseDate);
-  start.setHours(dep.hours, dep.minutes, 0, 0);
-
-  const end = new Date(baseDate);
-  end.setHours(arr.hours, arr.minutes, 0, 0);
-
-  // Midnight rollover handling: if end time is earlier than or equal to start time, push end to next day
-  if (end.getTime() <= start.getTime()) {
-    end.setDate(end.getDate() + 1);
+  const start = new Date(midnight.getTime() + dep * 60_000);
+  // Preserve the existing next-day convention for an arrival at or before departure.
+  const endMinutes = arr + (arr <= dep ? 1440 : 0) + transferBuffer + feederMinutes;
+  const end = new Date(midnight.getTime() + endMinutes * 60_000);
+  if (!Number.isFinite(end.getTime()) || end.getUTCFullYear() > 9999) {
+    throw new RangeError('Transfer buffer or arrival exceeds the supported calendar date range');
   }
 
-  if (event.feederLeg && !event.feederIncludedInArrival) {
-    end.setMinutes(end.getMinutes() + Math.max(0, Math.round(event.feederLeg.totalMinutes)));
-  }
-
-  const formatDate = (d: Date) => {
-    return d.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
-  };
-
-  const nowStamp = formatDate(new Date());
+  const nowStamp = formatDate(now) + 'Z';
   const dtStart = formatDate(start);
   const dtEnd = formatDate(end);
 
@@ -240,13 +229,13 @@ export function generateIcsContent(event: IcsTripEvent): string {
     'END:STANDARD',
     'END:VTIMEZONE',
     'BEGIN:VEVENT',
-    `UID:aura-commute-${Date.now()}@mumbai.ai`,
+    `UID:aura-commute-${now.getTime()}@mumbai.ai`,
     `DTSTAMP:${nowStamp}`,
-    `DTSTART;TZID=Asia/Kolkata:${dtStart.replace('Z', '')}`,
-    `DTEND;TZID=Asia/Kolkata:${dtEnd.replace('Z', '')}`,
-    `SUMMARY:${escapeIcsText(summary)}`,
-    `DESCRIPTION:${escapeIcsText(description)}`,
-    `LOCATION:${escapeIcsText(`${event.origin} to ${event.destination}, Mumbai`)}`,
+    `DTSTART;TZID=Asia/Kolkata:${dtStart}`,
+    `DTEND;TZID=Asia/Kolkata:${dtEnd}`,
+    `SUMMARY:${summary}`,
+    `DESCRIPTION:${description.replace(/\n/g, '\\n')}`,
+    `LOCATION:${event.origin} to ${event.destination}, Mumbai`,
     'STATUS:CONFIRMED',
     'BEGIN:VALARM',
     'TRIGGER:-PT15M',

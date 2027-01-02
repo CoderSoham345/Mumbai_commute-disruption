@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-/** Pure helpers for StationSelect filtering, keyboard navigation, and bounded list scrolling. */
+import { STATION_NAMES } from '../data/stationNames';
 
 export interface ScrollableListLike {
   scrollTop: number;
@@ -18,32 +18,14 @@ export interface ScrollableOptionLike {
 
 export const SAME_STATION_ERROR = 'Origin and destination stations must be different.';
 
-const STATION_ALIASES: Readonly<Record<string, string>> = {
-  vt: 'CSMT',
-  cst: 'CSMT',
-  'victoria terminus': 'CSMT',
-  'bombay vt': 'CSMT',
-  'chhatrapati shivaji terminus': 'CSMT',
-
-  kanjur: 'Kanjurmarg',
-  'kanjurmarg station': 'Kanjurmarg',
-
-  'ghatkopar station': 'Ghatkopar',
-  'vikhroli w': 'Vikhroli',
-  'vikhroli west': 'Vikhroli',
-  'bandra e': 'Bandra',
-  'bandra east': 'Bandra',
-  'bandra w': 'Bandra',
-  'bandra west': 'Bandra',
-
-  ltt: 'Lokmanya Tilak Terminus',
-  'lokmanya tilak': 'Lokmanya Tilak Terminus',
-  bkc: 'BKC',
-  'bandra kurla complex': 'BKC',
-};
-
 function normalizeStationName(value: string): string {
-  return value.trim().toLowerCase().replace(/\s+/g, ' ');
+  return value.normalize('NFC').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+// Index every script once. Search is independent of the active display locale.
+const searchNames = new Map<string, string[]>();
+for (const [station, { mr, hi, aliases = [] }] of Object.entries(STATION_NAMES)) {
+  searchNames.set(station, [station, mr, hi, ...aliases].map(normalizeStationName));
 }
 
 export function areSameStation(origin: string, destination: string): boolean {
@@ -54,36 +36,22 @@ export function areSameStation(origin: string, destination: string): boolean {
 
 export function filterStationOptions(options: readonly string[], query: string): string[] {
   const normalized = normalizeStationName(query);
-
   if (!normalized) return [...options];
 
-  const aliasTarget = STATION_ALIASES[normalized];
-
-  if (aliasTarget) {
-    const matchingStation = options.find(
-      (station) => normalizeStationName(station) === normalizeStationName(aliasTarget)
-    );
-
-    if (matchingStation) return [matchingStation];
+  const matches: string[] = [];
+  for (const station of options) {
+    const names = searchNames.get(station) ?? [normalizeStationName(station)];
+    // An exact station name takes precedence over longer stops like Kurla Depot.
+    if (names.includes(normalized)) return [station];
+    if (names.some(name => name.includes(normalized))) matches.push(station);
   }
-
-  return options.filter((station) =>
-    normalizeStationName(station).includes(normalized)
-  );
+  return matches;
 }
 
 export function getMatchedStationAlias(station: string, query: string): string | null {
-  const normalizedQuery = normalizeStationName(query);
-
-  if (!normalizedQuery) return null;
-
-  const aliasTarget = STATION_ALIASES[normalizedQuery];
-
-  if (aliasTarget && normalizeStationName(aliasTarget) === normalizeStationName(station)) {
-    return normalizedQuery;
-  }
-
-  return null;
+  const normalized = normalizeStationName(query);
+  if (!normalized || normalized === normalizeStationName(station)) return null;
+  return searchNames.get(station)?.includes(normalized) ? normalized : null;
 }
 
 export function nextStationHighlightIndex(

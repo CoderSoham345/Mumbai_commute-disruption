@@ -11,6 +11,7 @@ import {
   nextStationHighlightIndex,
   scrollActiveOptionIntoView,
 } from '../utils/stationSelect';
+import { getLocalizedStationName } from '../data/stationNames';
 import { useOutsideClick } from '../hooks/useOutsideClick';
 import { useI18n } from '../i18n/I18nContext';
 
@@ -30,16 +31,12 @@ export const StationSelect: React.FC<StationSelectProps> = ({
   value,
   options,
   onChange,
- fix/station-autocomplete-outside-click
   label,
-  placeholder = 'Select or search station...',
-
   placeholder,
- main
   defaultOpen = false,
   quickPicks = [],
 }) => {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const resolvedPlaceholder = placeholder ?? t('planner.fields.stationPlaceholder');
   const [isOpen, setIsOpen] = useState<boolean>(defaultOpen);
   const [isFiltering, setIsFiltering] = useState<boolean>(false);
@@ -60,7 +57,7 @@ export const StationSelect: React.FC<StationSelectProps> = ({
   const remaining = filterStationOptions(options, isFiltering ? query : '')
     .filter((station) => !frequent.includes(station));
   const visibleOptions = [...frequent, ...remaining];
-  const displayValue = isOpen && isFiltering ? query : value;
+  const displayValue = isOpen && isFiltering ? query : getLocalizedStationName(value, locale);
   const hasInputText = displayValue.length > 0;
   const listboxId = `${id}-listbox`;
 
@@ -129,6 +126,9 @@ export const StationSelect: React.FC<StationSelectProps> = ({
   };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    // Let the input method finish composing the query before handling selection.
+    if (event.nativeEvent.isComposing) return;
+
     if (!isOpen) {
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();
@@ -171,6 +171,7 @@ export const StationSelect: React.FC<StationSelectProps> = ({
   function renderOption(station: string, index: number, chip = false) {
     const isHighlighted = index === highlightedIndex;
     const isSelected = station === value;
+    const label = getLocalizedStationName(station, locale);
     const matchedAlias = isFiltering ? getMatchedStationAlias(station, query) : null;
     return (
       <li
@@ -195,8 +196,8 @@ export const StationSelect: React.FC<StationSelectProps> = ({
             : 'text-slate-700 hover:bg-slate-50'
         }`}
       >
-        <span className="truncate">{station}</span>
-        {matchedAlias && (
+        <span className="truncate">{label}</span>
+        {matchedAlias && matchedAlias !== label.normalize('NFC') && (
           <span className="ml-2 shrink-0 text-[10px] text-slate-400">
             {t('planner.fields.matchedAlias', { alias: matchedAlias.toUpperCase() })}
           </span>

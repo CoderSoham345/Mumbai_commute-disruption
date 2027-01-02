@@ -1,4 +1,10 @@
 {
+  "shortcuts": {
+    "title": "Keyboard shortcuts",
+    "search": "Focus station search",
+    "weather": "Cycle weather mode",
+    "close": "Close shortcuts"
+  },
   "app": {
     "loadingView": "Loading view…",
     "copyDebugState": "Copy Debug State",
@@ -8,7 +14,8 @@
       "analysisFailed": "Route analysis failed. Please try again.",
       "plannerReset": "Planner reset to default Route Workbench.",
       "scheduleFiltersCleared": "Schedule filters cleared.",
-      "disruptionFiltersReset": "Disruption filters reset."
+      "disruptionFiltersReset": "Disruption filters reset.",
+      "staleAdvisoriesCleared": "Old advisories cleared."
     },
     "apiSettings": {
       "title": "Configure Backend API",
@@ -60,6 +67,14 @@
   "workbench": {
     "sectionTitle": "TRIP PLANNER & TIME SELECTOR",
     "advisoryHubTitle": "Intelligent Advisory Hub",
+    "autoRefresh": {
+      "label": "Auto-Refresh",
+      "ariaLabel": "Auto-refresh advisories interval",
+      "off": "Off",
+      "minutes": "{{count}} min",
+      "nextCheck": "Next check in {{time}}",
+      "paused": "Paused (tab hidden)"
+    },
     "quickPacks": {
       "sundayMegaBlock": "Sunday Mega-Block Test",
       "morningRush": "Morning Rush Peak",
@@ -71,7 +86,10 @@
       "presetPlaceholder": "Preset name...",
       "save": "Save",
       "cancel": "Cancel",
-      "deletePresetAria": "Delete preset {{label}}"
+      "deletePresetAria": "Delete preset {{label}}",
+      "moveLeftAria": "Move {{label}} left",
+      "moveRightAria": "Move {{label}} right",
+      "moveAnnouncement": "Moved {{label}} to position {{position}} of {{total}}"
     },
     "weather": {
       "title": "Monsoon / Weather Mode",
@@ -83,16 +101,29 @@
       "lightRain": "Light Rain",
       "heavyRain": "Heavy Rain",
       "waterloggingHub": "{{station}}: Waterlogging Hub",
-      "waterloggingHubWithBuffer": "{{station}}: Waterlogging Hub (+{{mins}}m)"
+      "waterloggingHubWithBuffer": "{{station}}: Waterlogging Hub (+{{mins}}m)",
+      "monsoonNudge": "Monsoon season active — switch to Heavy Rain mode?",
+      "switchToHeavyAria": "Switch weather mode to Heavy Rain",
+      "dismissNudgeAria": "Dismiss monsoon suggestion for this session"
     },
     "advisory": {
+      "matched": "Alerts for your trip",
+      "pin": "Pin advisory",
+      "unpin": "Unpin advisory",
       "title": "Raw Advisory Input & Sample Packs",
       "subtitle": "Paste notices or load sample packs",
       "sundayPack": "Sunday Mega-Block Pack",
       "weekdayPack": "Weekday Peak Delays",
       "monsoonPack": "Monsoon Waterlogging Alert",
       "runAnalysis": "Run Full Diff Analysis",
-      "analyzing": "Analyzing..."
+      "analyzing": "Analyzing...",
+      "timelineTitle": "Advisory history",
+      "timelineEmpty": "No advisories. The route is checked without any disruption.",
+      "clearStale": "Clear older than 4h",
+      "clearStaleCount": "Clear older than 4h ({{count}})",
+      "ageNow": "Just now",
+      "ageMinutes": "{{count}}m ago",
+      "ageHours": "{{count}}h ago"
     },
     "impact": {
       "title": "Real-Time Impact Summary",
@@ -102,6 +133,21 @@
       "centralFast": "Central Line Fast: Diverted to Slow",
       "alternateSuggested": "Alternate Suggested: BEST Bus Feeder from {{origin}}",
       "viewSimulator": "View Disruption Diff & Simulator"
+    },
+    "weeklySnapshot": {
+      "ariaLabel": "Weekly Commute Snapshot",
+      "title": "Weekly Commute Snapshot",
+      "subtitle": "Last 7 days on this device",
+      "streakBadge": "{{days}}d streak",
+      "emptyState": "Lock a trip plan to track your top corridor, peak vs. off-peak split, and minutes saved by shifting departures.",
+      "topCorridorLabel": "Top Corridor",
+      "plannedTripsLabel": "Planned Trips",
+      "minutesSavedLabel": "Est. Minutes Saved",
+      "minutesSavedValue": "{{mins}}m",
+      "peakSplitLabel": "Peak vs. Off-Peak",
+      "peakSplitValue": "{{peak}} peak · {{offPeak}} off-peak",
+      "localOnlyNote": "Stored offline on device",
+      "clearHistory": "Clear History"
     }
   },
   "planner": {
@@ -146,6 +192,7 @@
     "actions": {
       "nextChooseRide": "Next: Choose Your Ride",
       "backToStep1": "← Back to Where & When",
+      "resetFilters": "Reset Filters",
       "selectRoute": "Select Route",
       "selected": "Selected",
       "copySummary": "Copy Summary",
@@ -163,7 +210,11 @@
       "departureLabel": "Departure:",
       "durationLabel": "Duration:",
       "mins": "{{mins}} mins",
-      "crowdDisclaimer": "Crowd levels are heuristic estimates based on peak hours, direction and service type — not live crowd data."
+      "stopsLabel": "Intermediate stops:",
+      "stopsCount": "{{count}} stops",
+      "crowdDisclaimer": "Crowd levels are heuristic estimates based on peak hours, direction and service type — not live crowd data.",
+      "emptyTitle": "No rides match this filter",
+      "emptyBody": "The current mode filter hides every departure for this trip. Reset it to see trains and buses again."
     },
     "step3": {
       "lockedTitle": "Trip Plan Locked Successfully!",
@@ -188,7 +239,19 @@
       "stopsHeading": "Stops",
       "offsetMin": "+{{mins}} min",
       "printFooterBrand": "Generated by AURA Commute Intelligence",
-      "printFooterDisclaimer": "Timings and service status reflect the available commute analysis at the time of printing. Please verify live station announcements before boarding."
+      "printFooterDisclaimer": "Timings and service status reflect the available commute analysis at the time of printing. Please verify live station announcements before boarding.",
+      "transferTips": {
+        "ariaLabel": "Transfer tip",
+        "label": "Transfer Tip ({{hub}}):",
+        "hubs": {
+          "dadar": "Board towards the CSMT/South end for faster FOB access between Central and Western platforms.",
+          "kurla": "Board towards the CSMT/South end for faster FOB access to the Harbour elevated platform.",
+          "andheri": "Board towards the Virar/North end for direct skywalk access to Metro Line 1 and East exits.",
+          "ghatkopar": "Board towards the CSMT/South end (Platform 1/2 side) for the direct FOB to Metro Line 1.",
+          "thane": "Board towards the Kalyan/North end for quicker FOB access to Trans-Harbour Platforms 9/10.",
+          "csmt": "Board towards the front (CSMT/South end) for direct concourse access between Main Line and Harbour platforms."
+        }
+      }
     },
     "feeder": {
       "toggleLabel": "Include BEST Feeder Leg",
@@ -210,6 +273,27 @@
       "toSrOnly": "to",
       "button": "Shift Departure",
       "buttonAria": "Shift Departure to {{departure}}"
+    },
+    "fare": {
+      "title": "Estimated Fare",
+      "distanceUnknown": "distance unavailable",
+      "distanceApprox": "~{{km}} km",
+      "compare": "Compare:",
+      "railOnly": "Rail only",
+      "bestFeeder": "BEST feeder",
+      "railSingle": "Suburban Rail (single)",
+      "secondClass": "Second Class",
+      "firstClass": "First Class",
+      "acLocal": "AC Local",
+      "returnLabel": "Return (2x single)",
+      "monthlyPass": "Monthly pass",
+      "monthlySecond": "Monthly (Second)",
+      "monthlyFirst": "Monthly (First)",
+      "bestSingle": "BEST feeder / bus (single)",
+      "nonAcBus": "Non-AC bus",
+      "acBusTypical": "AC bus (typical)",
+      "bestNote": "Feeder fares vary by route & distance slab.",
+      "indicativeNote": "Indicative estimates only — actual fares may vary by route, distance slab, and operator updates."
     }
   }
 }

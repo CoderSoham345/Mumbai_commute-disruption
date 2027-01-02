@@ -20,10 +20,9 @@ import {
 import { AnalysisResult, TimeShiftOption } from '../types/commute';
 import { RouteStatusBadge, ServiceTypeBadge } from './BestRouteBadges';
 import { formatWhatsAppSummary } from '../services/commuteAnalyzer';
-import { createDepartureReminderIcs } from '../utils/icsExport';
 import { getDepartureReminderTime, requestDepartureReminderPermission, showDepartureReminder } from '../utils/departureReminder';
 import { COPY_ERROR_MESSAGE, copyTextToClipboard } from '../utils/clipboard';
-import { downloadIcsFile } from '../utils/icsExport';
+import { createDepartureReminderIcs, downloadIcsFile } from '../utils/icsExport';
 import { buildRouteShareUrl } from '../hooks/useRouteQuerySync';
 import { buildWhatsAppShareUrl } from '../utils/share';
 
@@ -38,6 +37,7 @@ interface ShareCalendarExportProps {
 export const ShareCalendarExport: React.FC<ShareCalendarExportProps> = ({ analysisResult, origin, destination, selectedTimeShift, departureTime }) => {
   const [whatsAppCopied, setWhatsAppCopied] = useState(false);
   const [shareCopyError, setShareCopyError] = useState('');
+  const [calendarError, setCalendarError] = useState('');
   const [reminderMessage, setReminderMessage] = useState('');
   const [reminderScheduled, setReminderScheduled] = useState(false);
   const [reminderPending, setReminderPending] = useState(false);
@@ -45,6 +45,7 @@ export const ShareCalendarExport: React.FC<ShareCalendarExportProps> = ({ analys
   const reminderRequest = useRef(0);
   const recommended = analysisResult.timeShifts.find(option => option.isBestWindow) ?? selectedTimeShift ?? analysisResult.timeShifts[0] ?? { label: 'Selected departure', departureTime };
   const recommendedArrival = 'arrivalTime' in recommended && recommended.arrivalTime ? recommended.arrivalTime : undefined;
+  const calendarTrip = selectedTimeShift ?? analysisResult.timeShifts.find(option => option.isBestWindow) ?? analysisResult.timeShifts[0];
   const disruptionReason = analysisResult.matchedAlerts[0]?.rawText ?? analysisResult.explanation;
   const activeFeederLeg = analysisResult.feederLeg;
   const shareInput = {
@@ -74,21 +75,23 @@ export const ShareCalendarExport: React.FC<ShareCalendarExportProps> = ({ analys
   };
 
   const exportCalendarReminder = () => {
-    const description = [
-      `AURA Mumbai Commute Intelligence. Recommended departure: ${recommended.departureTime}.`,
-      ...(recommendedArrival ? [`Estimated arrival: ${recommendedArrival}.`] : []),
-    ].join('\n');
-    downloadIcsFile({
-      origin,
-      destination,
-      departureTime: recommended.departureTime,
-      arrivalTime: recommendedArrival ?? '09:30 AM',
-      summary: `Commute: ${origin} to ${destination}`,
-      description,
-      ...(activeFeederLeg
-        ? { feederLeg: activeFeederLeg, feederIncludedInArrival: Boolean(recommendedArrival) }
-        : {}),
-    });
+    if (!calendarTrip) return;
+    setCalendarError('');
+    try {
+      downloadIcsFile({
+        origin,
+        destination,
+        departureTime: calendarTrip.departureTime,
+        arrivalTime: calendarTrip.arrivalTime,
+        summary: `Commute: ${origin} to ${destination}`,
+        description: `AURA Mumbai Commute Intelligence. Departure: ${calendarTrip.departureTime}. Arrival: ${calendarTrip.arrivalTime}.`,
+        ...(activeFeederLeg
+          ? { feederLeg: activeFeederLeg, feederIncludedInArrival: Boolean(calendarTrip.arrivalTime) }
+          : {}),
+      });
+    } catch {
+      setCalendarError('Unable to export the trip. Please select a valid commute plan.');
+    }
   };
 
   return (
@@ -105,10 +108,12 @@ export const ShareCalendarExport: React.FC<ShareCalendarExportProps> = ({ analys
         <a href={buildWhatsAppShareUrl(shareMessage)} target="_blank" rel="noopener noreferrer" className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition-colors flex items-center justify-center gap-2 shadow-lg">
           <MessageSquare className="w-4 h-4" />Send on WhatsApp
         </a>
-        <button onClick={exportCalendarReminder} className="sm:col-span-2 py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs transition-colors flex items-center justify-center gap-2 shadow-lg">
+        <button onClick={exportCalendarReminder} disabled={!calendarTrip} className="sm:col-span-2 py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs transition-colors flex items-center justify-center gap-2 shadow-lg">
           <Sparkles className="w-4 h-4" />Export .ics Reminder
         </button>
       </div>
+      {!calendarTrip && <p className="text-[11px] text-slate-400">Select a commute plan with departure and arrival times to export.</p>}
+      {calendarError && <p role="alert" className="text-[11px] font-medium text-rose-400">{calendarError}</p>}
       {shareCopyError && <p role="alert" className="text-[11px] font-medium text-rose-400">{shareCopyError}</p>}
     </div>
   );

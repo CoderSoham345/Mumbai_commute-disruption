@@ -4,21 +4,14 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Train, Settings2, User, Share2, Check } from 'lucide-react';
+import { Train, Settings2, User, Share2, Check, Megaphone } from 'lucide-react';
 import { AnalysisResult, WeatherMode } from '../types/commute';
 import { nextWorkspaceTab } from '../utils/workspaceAccessibility';
- feat/url-state-sync-share-button
 import { COPY_ERROR_MESSAGE, copyTextToClipboard } from '../utils/clipboard';
 import { buildRouteShareUrl } from '../hooks/useRouteQuerySync';
-
- fix/57-swap-stations-direction
 import { computeJourneyDirection } from '../utils/direction';
-
-import { copyTextToClipboard } from '../utils/clipboard';
 import { useI18n } from '../i18n/I18nContext';
 import { LanguageSwitcher } from './LanguageSwitcher';
- main
- main
 
 interface NavbarProps {
   activeView: number;
@@ -29,6 +22,7 @@ interface NavbarProps {
   travelTime: string;
   weatherMode: WeatherMode;
   onOpenSettings: () => void;
+  onOpenDraft: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -40,6 +34,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   travelTime,
   weatherMode,
   onOpenSettings,
+  onOpenDraft,
 }) => {
   const { t } = useI18n();
   const [shareCopied, setShareCopied] = useState(false);
@@ -119,23 +114,15 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
         </div>
 
- fix/57-swap-stations-direction
-        {/* Right-side status pills */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center space-x-2 px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold">
-            <span>{origin} → {destination} · {journeyDirection.label} | {travelTime}</span>
-          </div>
-
         {/* Right-side status pills & controls */}
         <div className="flex flex-wrap items-center gap-2.5">
           <LanguageSwitcher />
- main
 
           <div className="flex items-center space-x-2 px-3 py-1.5 rounded-full bg-[#1f2937]/90 border border-slate-700 text-slate-300 text-xs font-semibold">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shadow-sm shadow-emerald-400/50" />
             <span className="text-emerald-400 font-bold">{statusLabel}</span>
             <span className="text-slate-500">|</span>
-            <span className="text-slate-300 font-mono">{origin} → {destination} | {travelTime}</span>
+            <span className="text-slate-300 font-mono">{origin} → {destination} · {journeyDirection.label} | {travelTime}</span>
           </div>
 
           <div className="w-8 h-8 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-300">
@@ -152,6 +139,16 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
 
           <button
+            onClick={onOpenDraft}
+            aria-label="Draft a live update"
+            className="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs border border-slate-700/80 transition-all flex items-center space-x-1.5"
+            title="Turn a disruption into a ready-to-paste post"
+          >
+            <Megaphone className="w-3.5 h-3.5 text-amber-400" />
+            <span>Draft Update</span>
+          </button>
+
+          <button
             onClick={onOpenSettings}
             aria-label={t('navbar.apiSettingsAria')}
             className="p-2 rounded-xl text-slate-400 hover:bg-slate-800 hover:text-white border border-slate-700/80 transition-all bg-[#1f2937]/50"
@@ -164,11 +161,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
       {/* Primary Navigation Ribbon (5 Dedicated Views with whitespace-nowrap) */}
       <div className="bg-[#0b0f19]/80 border-t border-slate-800/80 px-4 sm:px-6 lg:px-8">
- fix/issue-124-keyboard-focus-escape
-        <div role="tablist" aria-label="Workspace views" className="max-w-7xl mx-auto flex items-center space-x-2 overflow-x-auto px-1 py-2.5 scrollbar-none">
-
-        <div role="tablist" aria-label={t('navbar.workspaceViewsAria')} className="max-w-7xl mx-auto flex items-center space-x-2 overflow-x-auto py-2.5 scrollbar-none">
- main
+        <div role="tablist" aria-label={t('navbar.workspaceViewsAria')} className="max-w-7xl mx-auto flex items-center space-x-2 overflow-x-auto px-1 py-2.5 scrollbar-none">
           {views.map((v) => {
             const isActive = activeView === v.id;
             return (

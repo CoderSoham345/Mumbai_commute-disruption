@@ -148,6 +148,7 @@ test('formatCommuteBrief includes feeder leg and updates arrival ETA when enable
 });
 
 test('ICS exports extend DTEND and include feeder leg without double-counting', () => {
+  const unfold = (ics: string) => ics.replace(/\r?\n /g, '');
   const leg = buildFeederLeg(kurlaConnector); // 20 mins
   const eventDate = new Date('2026-12-03T02:00:00Z'); // 07:30 IST
 
@@ -161,7 +162,7 @@ test('ICS exports extend DTEND and include feeder leg without double-counting', 
   });
   assert.match(extended, /DTSTART;TZID=Asia\/Kolkata:20261203T090000/);
   assert.match(extended, /DTEND;TZID=Asia\/Kolkata:20261203T100500/);
-  assert.match(extended, /BEST feeder/);
+  assert.match(unfold(extended), /BEST feeder/);
 
   const alreadyIncluded = createDepartureReminderIcs({
     origin: 'Bhandup',
@@ -183,7 +184,7 @@ test('ICS exports extend DTEND and include feeder leg without double-counting', 
     eventDate,
   });
   assert.match(analyzerExtended, /DTEND;TZID=Asia\/Kolkata:20261203T100500/);
-  assert.match(analyzerExtended, /BEST feeder/);
+  assert.match(unfold(analyzerExtended), /BEST feeder/);
 
   const generated = generateIcsContent({
     origin: 'Bhandup',
@@ -193,6 +194,6 @@ test('ICS exports extend DTEND and include feeder leg without double-counting', 
     date: '2026-12-03',
     feederLeg: leg,
   });
-  assert.match(generated, /BEST feeder/);
+  assert.match(unfold(generated), /BEST feeder/);
   assert.doesNotMatch(generated, /\r?\n\r?\n/);
 });
