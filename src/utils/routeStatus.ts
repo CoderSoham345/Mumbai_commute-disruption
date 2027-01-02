@@ -1,3 +1,4 @@
+import { translate, type Locale } from '../i18n';
 import type { AnalysisResult } from '../types/commute';
 import { formatCount } from './formatCount';
 import type { SupportedLocale } from './localeFormat';
@@ -10,16 +11,17 @@ type Summary = {
 };
 
 export function routeStatus(result: Summary, locale: SupportedLocale = 'en-IN'): string {
+  const language = locale.slice(0, 2) as Locale;
   const routes = result.reroutes ?? [];
   const alerts = result.matchedAlerts ?? [];
   const messages = [];
-  if (result.engineMode === 'fallback') messages.push('Using local results. Server unavailable.');
+  if (result.engineMode === 'fallback') messages.push(translate(language, 'recovery.local'));
   if (routes.length) {
     const fastest = Math.min(...routes.map(route => route.travelTimeMins));
     messages.push(formatCount(routes.length, 'route', 'routes', locale) + ' found.');
     messages.push('Fastest takes ' + formatCount(fastest, 'minute', 'minutes', locale) + '.');
   } else {
-    messages.push('No routes found.');
+    messages.push(translate(language, 'recovery.routes'));
   }
   if (alerts.length) {
     const first = alerts[0];
@@ -27,7 +29,7 @@ export function routeStatus(result: Summary, locale: SupportedLocale = 'en-IN'):
     messages.push(first.corridor + ': ' + first.severity + '.');
     messages.push('Estimated delay: ' + result.estimatedDelay + '.');
   } else {
-    messages.push('No matching disruptions.');
+    messages.push(translate(language, 'recovery.alerts'));
   }
   return messages.join(' ');
 }

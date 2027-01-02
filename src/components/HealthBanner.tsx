@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n/I18nContext';
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, CloudOff, RefreshCw, WifiOff, X } from 'lucide-react';
 import type { HealthIssueKind } from '../hooks/useHealthCheck';
@@ -21,28 +22,28 @@ const BANNER_CONTENT: Record<
   }
 > = {
   'browser-offline': {
-    message: "You're offline — using local fallback data.",
+    message: 'recovery.offline',
     containerClass: 'bg-rose-950/60 border-rose-500/35 text-rose-100',
     iconClass: 'text-rose-400',
     retryClass: 'bg-rose-500/20 hover:bg-rose-500/30 border-rose-400/40 text-rose-100 focus-visible:ring-rose-400',
     Icon: WifiOff,
   },
   'service-unavailable': {
-    message: 'Live service status unavailable — using local fallback data.',
+    message: 'recovery.unavailable',
     containerClass: 'bg-amber-950/60 border-amber-500/35 text-amber-100',
     iconClass: 'text-amber-400',
     retryClass: 'bg-amber-500/20 hover:bg-amber-500/30 border-amber-400/40 text-amber-100 focus-visible:ring-amber-400',
     Icon: CloudOff,
   },
   'ingest-stale': {
-    message: 'Transit advisory data may be outdated.',
+    message: 'recovery.stale',
     containerClass: 'bg-amber-950/45 border-amber-500/30 text-amber-100',
     iconClass: 'text-amber-400',
     retryClass: 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-400/35 text-amber-100 focus-visible:ring-amber-400',
     Icon: AlertTriangle,
   },
   'ingest-error': {
-    message: 'Transit advisory updates failed — data may be outdated.',
+    message: 'recovery.failed',
     containerClass: 'bg-amber-950/55 border-amber-500/35 text-amber-100',
     iconClass: 'text-amber-400',
     retryClass: 'bg-amber-500/20 hover:bg-amber-500/30 border-amber-400/40 text-amber-100 focus-visible:ring-amber-400',
@@ -57,6 +58,7 @@ export const HealthBanner: React.FC<HealthBannerProps> = ({
   lastIngestIST = null,
   onRetry,
 }) => {
+  const { t } = useI18n();
   const [dismissedKind, setDismissedKind] = useState<HealthIssueKind | null>(null);
 
   useEffect(() => {
@@ -90,10 +92,10 @@ export const HealthBanner: React.FC<HealthBannerProps> = ({
                   aria-hidden={true}
                 />
                 <p className="font-medium leading-snug" title={technicalDetail}>
-                  <span>{content.message}</span>
+                  <span>{t(content.message)}</span>
                   {showIngestTimestamp ? (
                     <span className="block sm:inline sm:ml-1.5 text-[11px] opacity-80 font-normal">
-                      Last updated {lastIngestIST}.
+                      {t('recovery.updated', { time: lastIngestIST ?? '' })}
                     </span>
                   ) : null}
                 </p>
@@ -111,13 +113,13 @@ export const HealthBanner: React.FC<HealthBannerProps> = ({
                     className={`w-3.5 h-3.5 ${isRetrying ? 'animate-spin' : ''}`}
                     aria-hidden={true}
                   />
-                  <span>{isRetrying ? 'Retrying...' : 'Retry'}</span>
+                  <span>{t(isRetrying ? 'recovery.retrying' : 'recovery.retry')}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setDismissedKind(issueKind)}
-                  aria-label="Dismiss status banner"
+                  aria-label={t('recovery.dismiss')}
                   className="p-1 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-300 cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" aria-hidden={true} />
