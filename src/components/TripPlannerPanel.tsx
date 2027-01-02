@@ -814,7 +814,7 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
               </div>
               <h3 className="text-base font-black text-white">{t('planner.step3.lockedTitle')}</h3>
               <p className="text-xs text-slate-300 max-w-md mx-auto mt-1">
-                {t('planner.step3.lockedDescriptionPrefix')}<strong className="text-white">{origin} â†’ {destination} {t('planner.step3.atTime')} {travelTime}</strong>{t('planner.step3.lockedDescriptionSuffix')}
+                {t('planner.step3.lockedDescriptionPrefix')}<strong className="text-white">{origin} → {destination} {t('planner.step3.atTime')} {travelTime}</strong>{t('planner.step3.lockedDescriptionSuffix')}
               </p>
               <div className="flex justify-center mt-2"><DepartureCountdownBadge departureTime={travelTime} scheduledDate={scheduledDate} /></div>
               <div className="mt-2 flex justify-center">
@@ -866,7 +866,7 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
                             {transfer.hub}
                           </span>
                           <span className="text-[11px] font-mono text-slate-300 print:text-slate-700">
-                            {transfer.fromLine} â†’ {transfer.toLine}
+                            {transfer.fromLine} → {transfer.toLine}
                           </span>
                         </div>
                         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
