@@ -38,10 +38,14 @@ import { analyzeTripTransfers } from '../engine/multiLegAnalyzer';
 import type { WeatherMode } from '../types/commute';
 import { useI18n } from '../i18n/I18nContext';
 import { getRouteTransferTips } from '../utils/transferTips';
+ feat/245-fast-slow-stop-count
+import { countIntermediateStops } from '../utils/stopCount';
+
  fix/236-fare-estimator
 import { estimateFares } from '../utils/fareEstimator';
 
 import { buildCandidateDepartures } from '../utils/candidateDepartures';
+ main
  main
 
 const CROWD_BADGE_CLASSES: Record<CrowdLevel, string> = {
@@ -555,6 +559,7 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
                 const atRisk = departure !== null && modeFilter !== 'BEST' &&
                   serviceWindow(origin, destination, departure, sch).length > 0;
                 const crowd = estimateCrowdComfort(sch, origin, destination);
+                const intermediateStops = countIntermediateStops(sch, origin, destination);
                 const isCopied = copiedTripId === sch.id;
                 const hasCopyError = copyErrorTripId === sch.id;
                 return (
@@ -590,6 +595,12 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
                         <span className="text-slate-400">{t('planner.step2.durationLabel')}</span>
                         <span className="font-bold text-slate-200">{t('planner.step2.mins', { mins: sch.adjustedDurationMins })}</span>
                       </div>
+                      {intermediateStops !== null && (
+                        <div className="flex items-center justify-between text-xs font-mono">
+                          <span className="text-slate-400">{t('planner.step2.stopsLabel')}</span>
+                          <span className="font-bold text-slate-200">{t('planner.step2.stopsCount', { count: intermediateStops })}</span>
+                        </div>
+                      )}
                       {crowd && (
                         <div className="pt-1">
                           <span

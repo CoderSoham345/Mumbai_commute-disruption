@@ -5,7 +5,7 @@
 
 import { StationNode, TransitLine, BestBusRoute, CorridorType } from '../types/commute';
 
-const FAST_STOPS = new Set([
+export const FAST_STOPS: ReadonlySet<string> = new Set([
   'CSMT', 'Byculla', 'Dadar', 'Kurla', 'Ghatkopar', 'Vikhroli', 'Bhandup', 'Mulund', 'Thane', 'Diva', 'Dombivli', 'Kalyan',
   'Churchgate', 'Mumbai Central', 'Bandra', 'Andheri', 'Borivali', 'Bhayandar', 'Vasai Road', 'Virar',
 ]);
@@ -144,6 +144,15 @@ export const CORRIDOR_LINES: TransitLine[] = [
  * - serviceType: 'AC' (A-xxx conversion), 'NON-AC' (regular) or 'LIMITED' (Ltd, limited-stop).
  * - status: 'ACTIVE', 'CURTAILED' (terminus shortened, see servedStops) or 'DIVERTED' (see diversion).
  */
+/** Ordered station lists for fast/slow rail corridors (Trans-Harbour comes from CORRIDOR_LINES). */
+export const RAIL_CORRIDOR_STATIONS: Record<string, readonly string[]> = {
+  Central: CORRIDOR_STATIONS['Central Line'] ?? [],
+  Western: CORRIDOR_STATIONS['Western Line'] ?? [],
+  Harbour: CORRIDOR_STATIONS['Harbour Line'] ?? [],
+  'Trans-Harbour':
+    CORRIDOR_LINES.find((line) => line.name === 'Trans-Harbour')?.nodes ?? [],
+};
+
 export const BEST_BUS_ROUTES: BestBusRoute[] = [
   {
     routeNo: '398 Ltd', name: 'Bhandup Station W to Powai IIT', stops: ['Bhandup Station (W)', 'Kanjurmarg', 'Powai IIT Main Gate', 'Hiranandani'], durationMins: 35, frequency: 'Every 12 mins',
