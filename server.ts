@@ -20,7 +20,7 @@ export function createApp() {
     if (b.advisories_text !== undefined && typeof b.advisories_text !== 'string') return res.status(400).json({ error: 'advisories_text must be a string' });
     if (b.rain_mode !== undefined && typeof b.rain_mode !== 'boolean') return res.status(400).json({ error: 'rain_mode must be a boolean' });
     if (b.weather_mode !== undefined && !['normal', 'light_rain', 'heavy_rain'].includes(b.weather_mode)) return res.status(400).json({ error: 'weather_mode must be normal, light_rain, or heavy_rain' });
-    const input: AnalyzeInput = { origin: b.origin.trim(), destination: b.destination.trim(), departure_time: normalizedDepartureTime, buffer_minutes: b.buffer_minutes ?? 30, mode: b.mode ?? 'All', trackPreference: b.track_preference ?? 'ALL', advisories_text: b.advisories_text ?? '', tone: b.tone === 'formal' ? 'formal' : 'casual', rain_mode: b.rain_mode === true, weather_mode: b.weather_mode };
+    const input: AnalyzeInput = { origin: b.origin.trim(), destination: b.destination.trim(), departure_time: normalizedDepartureTime, buffer_minutes: b.buffer_minutes ?? 30, mode: b.mode ?? 'All', trackPreference: b.track_preference ?? 'ALL', advisories_text: b.advisories_text, tone: b.tone === 'formal' ? 'formal' : 'casual', rain_mode: b.rain_mode === true, weather_mode: b.weather_mode };
     try {
       const result = analyzeCommuteLocal(input);
       const { matchedAlerts, filteredAlerts, timeShifts, reroutes, statusPingMessage, mapAlerts, ...rest } = result;

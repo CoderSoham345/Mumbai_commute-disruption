@@ -15,11 +15,14 @@ import {
 import { AnalysisResult, CommuteModeFilter, ScheduleRow, TimeShiftOption, WeatherMode } from './types/commute';
 import { Navbar } from './components/Navbar';
 import { HealthBanner } from './components/HealthBanner';
+import { AdvisoryTimeline } from './components/AdvisoryTimeline';
 import { useHealthCheck } from './hooks/useHealthCheck';
+import { useAdvisoryTimeline } from './hooks/useAdvisoryTimeline';
 import { SLIDER_DEBOUNCE_MS, TEXT_DEBOUNCE_MS, useDebounce } from './hooks/useDebounce';
 import { copyTextToClipboard } from './utils/clipboard';
 import { formatDebugSnapshotJson } from './utils/debugSnapshot';
 import { workspaceShortcut } from './utils/workspaceAccessibility';
+import { KeyboardShortcuts } from './components/KeyboardShortcuts';
 import { routeStatus } from './utils/routeStatus';
 import { areSameStation } from './utils/stationSelect';
 import {
@@ -29,15 +32,9 @@ import {
 } from './utils/workbenchReset';
 import { OverviewWorkbench } from './components/OverviewWorkbench';
 import { ErrorBoundary } from './components/ErrorBoundary';
- feat/207-pwa-install
 import { InstallBanner } from './components/InstallBanner';
-
- feat/131-smart-shift-suggestion
 import { UndoToast } from './components/UndoToast';
-
- main
 import { I18nProvider, useI18n } from './i18n/I18nContext';
- main
 
 // Secondary tabs load on first visit; the Route Workbench stays in the main bundle.
 const TransitMapView = lazy(() => import('./components/TransitMapView').then((m) => ({ default: m.TransitMapView })));
@@ -53,9 +50,16 @@ export default function App() {
   );
 }
 
+const weatherCycle = {
+  normal: { mode: 'light_rain', label: 'workbench.weather.lightRain' },
+  light_rain: { mode: 'heavy_rain', label: 'workbench.weather.heavyRain' },
+  heavy_rain: { mode: 'normal', label: 'workbench.weather.normal' },
+} as const;
+
 function AppShell() {
   const { t } = useI18n();
   const [activeView, setActiveView] = useState<number>(1);
+  const shortcutsRef = useRef<HTMLDialogElement>(null);
   const [debugCopied, setDebugCopied] = useState(false);
 
   const [initialRoute] = useState(getInitialRouteState);
@@ -65,14 +69,9 @@ function AppShell() {
   const lastAnalyzedRoute = useRef([initialRoute.origin, initialRoute.destination]);
   const [announcement, setAnnouncement] = useState('');
   const [travelTime, setTravelTime] = useState(initialRoute.travelTime);
- feat/url-state-sync-share-button
   const [weatherMode, setWeatherMode] = useState<WeatherMode>(initialRoute.weatherMode);
   useRouteQuerySync(origin, destination, travelTime, weatherMode);
-
-  useRouteQuerySync(origin, destination, travelTime);
   useDocumentMeta(origin, destination, travelTime);
-  const [weatherMode, setWeatherMode] = useState<WeatherMode>('normal');
- main
   const latestRequest = useRef(0);
   const shouldScrollResultsRef = useRef(false);
   const [resultsFocusTrigger, setResultsFocusTrigger] = useState(0);
@@ -95,6 +94,7 @@ function AppShell() {
   const debouncedTravelTime = useDebounce(travelTime, TEXT_DEBOUNCE_MS);
   const debouncedBufferMinutes = useDebounce(bufferMinutes, SLIDER_DEBOUNCE_MS);
   const debouncedAdvisoriesText = useDebounce(rawAdvisoriesText, TEXT_DEBOUNCE_MS);
+  const advisoryTimeline = useAdvisoryTimeline(debouncedAdvisoriesText);
   const [selectedTimeShift, setSelectedTimeShift] = useState<TimeShiftOption | null>(null);
   const [selectedTrip, setSelectedTrip] = useState<ScheduleRow | null>(null);
   const [plannerStepRequest, setPlannerStepRequest] = useState<{ step: number; nonce: number } | null>(null);
@@ -110,19 +110,29 @@ function AppShell() {
 
   useEffect(() => {
     const onWorkspaceKeyDown = (event: KeyboardEvent) => {
+      if (showApiSettings || shortcutsRef.current?.open) return;
       const action = workspaceShortcut(event);
       if (!action) return;
       event.preventDefault();
       if (action.type === 'view') {
         setActiveView(action.view);
         document.getElementById(`workspace-tab-${action.view}`)?.focus();
-      } else {
+      } else if (action.type === 'swap') {
         handleSwapStations();
+      } else if (action.type === 'search') {
+        setActiveView(1);
+        setPlannerStepRequest({ step: 1, nonce: ++plannerStepNonceRef.current });
+      } else if (action.type === 'weather') {
+        const next = weatherCycle[weatherMode];
+        setWeatherMode(next.mode);
+        setAnnouncement(t(next.label));
+      } else if (action.type === 'help') {
+        shortcutsRef.current?.showModal();
       }
     };
     window.addEventListener('keydown', onWorkspaceKeyDown);
     return () => window.removeEventListener('keydown', onWorkspaceKeyDown);
-  }, [origin, destination]);
+  }, [origin, destination, weatherMode, showApiSettings, t]);
 
   const messageTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => {
@@ -267,7 +277,12 @@ function AppShell() {
     setAnnouncement(t('app.announcements.plannerReset'));
   };
 
- feat/131-smart-shift-suggestion
+  const handleClearStaleAdvisories = () => {
+    // The debounced analysis effect picks up the shorter text and recalculates the route.
+    setRawAdvisoriesText(advisoryTimeline.pruneStale(rawAdvisoriesText));
+    setAnnouncement(t('app.announcements.staleAdvisoriesCleared'));
+  };
+
   const handleResetWorkbench = () => {
     const previousState: PlannerSnapshot = {
       origin,
@@ -310,7 +325,6 @@ function AppShell() {
       <div className="h-64 rounded-2xl bg-white/10" />
     </div>
   );
- main
 
   return (
       <div className="min-h-screen bg-[#0b0f19] text-slate-100 antialiased font-sans pb-24 selection:bg-indigo-500 selection:text-white print:min-h-0 print:bg-white print:text-slate-900 print:pb-0">
@@ -406,6 +420,13 @@ function AppShell() {
               setModeFilter={setModeFilter}
               rawAdvisoriesText={rawAdvisoriesText}
               setRawAdvisoriesText={setRawAdvisoriesText}
+              advisoryTimeline={
+                <AdvisoryTimeline
+                  entries={advisoryTimeline.entries}
+                  nowMs={advisoryTimeline.nowMs}
+                  onClearStale={handleClearStaleAdvisories}
+                />
+              }
               analysisResult={analysisResult}
               isLoading={isLoading}
               onAnalyze={() => handleAnalyze(true)}
@@ -482,6 +503,7 @@ function AppShell() {
         <InstallBanner />
 
         <footer className="max-w-[1440px] w-full mx-auto px-6 pb-6 flex items-center justify-end gap-3 text-xs text-slate-500 print:hidden">
+          <KeyboardShortcuts dialogRef={shortcutsRef} />
           {debugCopied && (
             <span role="status" className="font-semibold text-emerald-700">
               {t('app.copied')}

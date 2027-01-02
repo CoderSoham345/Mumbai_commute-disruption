@@ -21,11 +21,11 @@ import { loadAllPresets, saveCustomPreset, deleteCustomPreset, type CommutePrese
 import { AnalysisResult, CommuteModeFilter, ScheduleRow, WeatherMode } from '../types/commute';
 import { getWaterloggingHubInfo } from '../services/waterloggingRisk';
 import { TripPlannerPanel } from './TripPlannerPanel';
- feat/138-parser-diagnostics
+import { AdvisoryList } from './AdvisoryList';
 import { ParserDiagnostics } from './ParserDiagnostics';
-
+import { EMPTY_ADVISORY_SAMPLES } from '../utils/emptyAdvisorySamples';
+import { StepFreeAccessPanel } from './StepFreeAccessPanel';
 import { useI18n } from '../i18n/I18nContext';
- main
 
 interface OverviewWorkbenchProps {
   origin: string;
@@ -42,6 +42,7 @@ interface OverviewWorkbenchProps {
   setModeFilter: (m: CommuteModeFilter) => void;
   rawAdvisoriesText: string;
   setRawAdvisoriesText: (t: string) => void;
+  advisoryTimeline?: React.ReactNode;
   analysisResult: AnalysisResult | null;
   isLoading: boolean;
   onAnalyze: () => void;
@@ -71,6 +72,7 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
   setModeFilter,
   rawAdvisoriesText,
   setRawAdvisoriesText,
+  advisoryTimeline,
   analysisResult,
   isLoading,
   onAnalyze,
@@ -290,6 +292,8 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
           </div>
         </div>
 
+        <StepFreeAccessPanel guidance={analysisResult?.stepFreeAccess} />
+
         {/* Monsoon / Weather Mode Toggle */}
         <div className="bg-[#111827]/80 backdrop-blur-xl rounded-3xl border border-slate-800 p-4 shadow-xl space-y-3">
           <div>
@@ -392,7 +396,27 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
             className="w-full bg-[#0b0f19] border border-slate-800 rounded-xl p-3 text-xs font-mono text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 leading-relaxed shadow-inner"
           />
 
+          {!rawAdvisoriesText.trim() && (
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Quick-start sample advisories">
+              {EMPTY_ADVISORY_SAMPLES.map((sample) => (
+                <button
+                  key={sample.id}
+                  type="button"
+                  onClick={() => {
+                    setRawAdvisoriesText(sample.text);
+                    onAnalyze();
+                  }}
+                  className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700/80 transition-colors cursor-pointer"
+                >
+                  {sample.label}
+                </button>
+              ))}
+            </div>
+          )}
+
           <ParserDiagnostics text={rawAdvisoriesText} />
+
+          {advisoryTimeline}
 
           <button
             onClick={onAnalyze}
@@ -403,6 +427,8 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
             <span>{isLoading ? t('workbench.advisory.analyzing') : t('workbench.advisory.runAnalysis')}</span>
           </button>
         </div>
+
+        <AdvisoryList alerts={analysisResult?.matchedAlerts ?? []} />
 
         {/* Real-Time Impact Summary Card */}
         {analysisResult && (
