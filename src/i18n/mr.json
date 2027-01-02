@@ -122,6 +122,21 @@
       "centralFast": "मध्य रेल्वे जलद: धीम्या मार्गावर वळवली",
       "alternateSuggested": "पर्याय सुचवला: {{origin}} पासून बेस्ट बस फीडर",
       "viewSimulator": "व्यत्यय फरक आणि सिम्युलेटर पहा"
+    },
+    "weeklySnapshot": {
+      "ariaLabel": "साप्ताहिक प्रवास सारांश",
+      "title": "साप्ताहिक प्रवास सारांश",
+      "subtitle": "या डिव्हाइसवर मागील 7 दिवस",
+      "streakBadge": "{{days}} दिवस स्ट्रीक",
+      "emptyState": "तुमचा सर्वाधिक वापरलेला मार्ग, गर्दीचा आणि विनागर्दीचा प्रवास व वेळ बदलून वाचवलेली मिनिटे पाहण्यासाठी प्रवास योजना लॉक करा.",
+      "topCorridorLabel": "प्रमुख मार्ग",
+      "plannedTripsLabel": "नियोजित प्रवास",
+      "minutesSavedLabel": "अंदाजे वाचलेली मिनिटे",
+      "minutesSavedValue": "{{mins}} मि",
+      "peakSplitLabel": "गर्दीचा विरुद्ध विनागर्दीचा",
+      "peakSplitValue": "{{peak}} गर्दी · {{offPeak}} विनागर्दी",
+      "localOnlyNote": "फक्त डिव्हाइसवर ऑफलाइन जतन केलेले",
+      "clearHistory": "इतिहास पुसा"
     }
   },
   "planner": {
