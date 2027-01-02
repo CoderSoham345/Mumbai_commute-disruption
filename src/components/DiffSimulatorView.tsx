@@ -10,6 +10,8 @@ import { MergedNoticesNote } from './MergedNoticesNote';
 import { BestFeederStatusPanel, ShareCalendarExport } from './SimulatorVerdictPanel';
 import { COPY_ERROR_MESSAGE, copyTextToClipboard } from '../utils/clipboard';
 import { formatDiffSummary, getRouteOptionDelta, getScheduleDelta } from '../utils/diffSummary';
+import { getReliabilityScore } from '../utils/reliability';
+import { ReliabilityBadge } from './ReliabilityBadge';
 
 const CORRIDOR_FILTERS: CorridorType[] = ['Central', 'Western', 'Harbour', 'Trans-Harbour', 'BEST', 'General'];
 const SEVERITY_FILTERS: SeverityType[] = ['Block', 'Cancellation', 'Diversion', 'Delay', 'Maintenance', 'General'];
@@ -356,7 +358,7 @@ export const DiffSimulatorView: React.FC<DiffSimulatorViewProps> = ({
                 key={route.name}
                 className={`p-3.5 rounded-2xl border space-y-1.5 text-xs transition-opacity ${
                   !delta.hasChange
-                    ? 'bg-slate-50/70 border-slate-200/70 opacity-65'
+                    ? 'bg-slate-50/70 border-slate-200/70'
                     : idx === 0
                     ? 'bg-sky-50/90 border-sky-300 ring-1 ring-sky-300'
                     : 'bg-slate-50 border-slate-200'
@@ -365,6 +367,9 @@ export const DiffSimulatorView: React.FC<DiffSimulatorViewProps> = ({
                 <div className="flex items-center justify-between gap-2">
                   <span className={`font-bold ${delta.hasChange ? 'text-slate-900' : 'text-slate-600'}`}>#{idx + 1} {route.name}</span>
                   <span className={`font-mono font-bold ${delta.hasChange ? 'text-slate-800' : 'text-slate-500'}`}>{route.travelTimeMins}m</span>
+                </div>
+                <div className="text-[10px]">
+                  <ReliabilityBadge reliability={getReliabilityScore(route, analysisResult)} />
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
                   {delta.delayMins > 0 && (
