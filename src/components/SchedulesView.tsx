@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ScheduleRow, TrainMetadataTag } from '../types/commute';
 import { formatCount } from '../utils/formatCount';
 import { estimateCrowdComfort, estimateCrowdTrend, inferRailDirection, type CrowdLevel } from '../utils/crowdComfort';
@@ -37,6 +37,10 @@ function CrowdSparkline({ levels }: { levels: readonly [CrowdLevel, CrowdLevel, 
 }
 
 export type ScheduleTagFilter = 'All' | TrainMetadataTag;
+
+export type ScheduleDensity = 'comfortable' | 'compact';
+
+const DENSITY_STORAGE_KEY = 'live-schedules-density';
 
 export interface ScheduleFilterState {
   searchQuery: string;
@@ -135,6 +139,21 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
   const [tagFilter, setTagFilter] = useState<ScheduleTagFilter>('All');
   const [serviceDay, setServiceDay] = useState<ServiceDay>(() => getDefaultServiceDay(now));
   const [selectedRow, setSelectedRow] = useState<ScheduleRow | null>(null);
+  const [density, setDensity] = useState<ScheduleDensity>(() => {
+    try {
+      return window.localStorage.getItem(DENSITY_STORAGE_KEY) === 'compact' ? 'compact' : 'comfortable';
+    } catch {
+      return 'comfortable';
+    }
+  });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(DENSITY_STORAGE_KEY, density);
+    } catch {
+      // Density still applies for this session if storage is unavailable.
+    }
+  }, [density]);
 
   const fallbackSchedules: ScheduleRow[] = schedules.length > 0 ? schedules : [
     {
@@ -191,6 +210,8 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
     directionFilter !== 'All' ||
     crowdFilter !== 'All' ||
     tagFilter !== 'All';
+
+  const cellPadding = density === 'compact' ? 'px-3.5 py-1.5' : 'p-3.5';
 
   const handleClearFilters = () => {
     onFiltersReset?.();
@@ -316,6 +337,21 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
           ))}
         </div>
 
+        <div role="group" aria-label="Table density" className="flex items-center space-x-2">
+          <span className="text-slate-400 font-bold">Density:</span>
+          {(['comfortable', 'compact'] as const).map(d => (
+            <button
+              key={d}
+              type="button"
+              aria-pressed={density === d}
+              onClick={() => setDensity(d)}
+              className={`px-3 py-1 rounded-lg font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 ${density === d ? 'bg-indigo-600 text-white' : 'bg-[#0b0f19] text-slate-400 border border-slate-800'}`}
+            >
+              {d === 'comfortable' ? 'Comfortable' : 'Compact'}
+            </button>
+          ))}
+        </div>
+
         <button
           type="button"
           onClick={handleClearFilters}
@@ -355,12 +391,12 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
           <table className="w-full min-w-[900px] table-fixed text-left text-xs">
             <thead>
               <tr className="border-b border-slate-800 text-slate-400 font-bold bg-[#0b0f19]/80">
-                <th className="w-[22%] p-3.5">Service</th>
-                <th className="w-[16%] p-3.5">Route</th>
-                <th className="w-[12%] p-3.5">Scheduled</th>
-                <th className="w-[12%] p-3.5">Adjusted ETA</th>
-                <th className="w-[26%] p-3.5">Platform / Line Note</th>
-                <th className="w-[12%] p-3.5">Status</th>
+                <th className={`w-[22%] ${cellPadding}`}>Service</th>
+                <th className={`w-[16%] ${cellPadding}`}>Route</th>
+                <th className={`w-[12%] ${cellPadding}`}>Scheduled</th>
+                <th className={`w-[12%] ${cellPadding}`}>Adjusted ETA</th>
+                <th className={`w-[26%] ${cellPadding}`}>Platform / Line Note</th>
+                <th className={`w-[12%] ${cellPadding}`}>Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/80">
@@ -380,27 +416,27 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
                       onClick={() => handleSelectRow(row)}
                       className={`hover:bg-indigo-950/40 transition-colors cursor-pointer ${isSelected ? 'bg-indigo-950/50' : ''}`}
                     >
-                      <td className="p-3.5 font-bold text-white">
+                      <td className={`${cellPadding} font-bold text-white`}>
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             handleSelectRow(row);
                           }}
-                          className="text-left hover:underline text-indigo-300"
+                          className="text-left hover:underline text-indigo-300 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
                         >
                           {row.lineOrRoute}
                         </button>
                         <TrainMetadataBadges schedule={row} className="mt-1" />
                       </td>
-                      <td className="p-3.5 text-slate-300">{origin} → {destination}</td>
-                      <td className="p-3.5 font-mono text-slate-400">{row.scheduledDeparture}</td>
-                      <td className="p-3.5 font-mono font-bold text-white">{row.adjustedDeparture}</td>
-                      <td className="p-3.5 text-slate-300">
+                      <td className={`${cellPadding} text-slate-300`}>{origin} → {destination}</td>
+                      <td className={`${cellPadding} font-mono text-slate-400`}>{row.scheduledDeparture}</td>
+                      <td className={`${cellPadding} font-mono font-bold text-white`}>{row.adjustedDeparture}</td>
+                      <td className={`${cellPadding} text-slate-300`}>
                         <div className="truncate">{row.platformOrFrequency} · {row.statusNote}</div>
                         {trend ? <CrowdSparkline levels={trend} /> : 'Moderate Crowd'}
                       </td>
-                      <td className="p-3.5">
+                      <td className={cellPadding}>
                         <span className="px-2.5 py-1 rounded-full text-[10px] font-black bg-indigo-950/80 text-indigo-300 border border-indigo-800">
                           {row.status}
                         </span>
