@@ -8,7 +8,10 @@ import type { WaterloggingHotspot } from '../data/waterloggingHotspots';
 import { BEST_BUS_ROUTES, CORRIDOR_STATIONS, SUNDAY_MEGA_BLOCK_PACK, WEEKDAY_PEAK_PACK } from '../data/mumbaiTransitData';
 
 import { uniqueIncidents } from '../utils/advisories.js';
+ feat/multilingual-advisory-keywords
 import { STATION_NAMES } from '../data/stationNames';
+
+ main
 
 export { CORRIDOR_STATIONS, SUNDAY_MEGA_BLOCK_PACK, WEEKDAY_PEAK_PACK };
 export const QUICK_PRESETS = [
@@ -48,6 +51,7 @@ for (const [line, stations] of Object.entries(CORRIDOR_STATIONS)) for (const sta
   const list = stationCorridors.get(station.toLowerCase()) ?? [];
   list.push(corridorOrder[line] ?? 'General'); stationCorridors.set(station.toLowerCase(), list);
 }
+ feat/multilingual-advisory-keywords
 // Longest names first, so a short station name never replaces part of a longer one.
 const DEVANAGARI_STATIONS = Object.entries(STATION_NAMES)
   .flatMap(([english, names]) => [names.mr, names.hi, ...(names.aliases ?? [])]
@@ -83,6 +87,13 @@ export const inferCorridor = (raw: string): CorridorType => {
   if (/western|churchgate|borivali|goregaon|पश्चिम\s*(?:रेल|मार्ग|लाईन|लाइन)/.test(t)) return 'Western';
   if (/ट्रान्स[\s-]*हार्बर|ट्रांस[\s-]*हार्बर/.test(t)) return 'Trans-Harbour';
   if (/harbour|mankhurd|vashi|panvel|हार्बर/.test(t)) return 'Harbour';
+
+export const inferCorridor = (text: string): CorridorType => {
+  const t = text.toLowerCase();
+  if (/\bbest\b|\bbus\b|route\s*(398|496|311|a-422)/i.test(t)) return 'BEST';
+  if (/western|churchgate|borivali|goregaon/.test(t)) return 'Western';
+  if (/harbour|mankhurd|vashi|panvel/.test(t)) return 'Harbour';
+ main
   if (/trans.harbour|airoli/.test(t)) return 'Trans-Harbour';
   return 'Central';
 };

@@ -1,5 +1,6 @@
 export interface NormalizedDisruption {
   id: string;
+  incidentId?: string;
   hash: string;
   corridor: 'Central' | 'Western' | 'Harbour' | 'Trans-Harbour' | 'BEST';
   originBounds: string;
@@ -17,6 +18,44 @@ export interface FeedSnapshot {
   disruptions: NormalizedDisruption[];
   lastSyncedAt: string;
   feedSourceStatus: 'LIVE' | 'DEGRADED' | 'CURATED_FALLBACK';
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isOneOf(value: unknown, allowed: readonly string[]): boolean {
+  return typeof value === 'string' && allowed.includes(value);
+}
+
+function isDisruption(value: unknown): value is NormalizedDisruption {
+  if (!isRecord(value)) return false;
+  const strings = ['id', 'hash', 'originBounds', 'destinationBounds', 'timeWindow', 'summary', 'source', 'updatedAt'];
+  return strings.every(key => typeof value[key] === 'string')
+    && (value.incidentId === undefined || typeof value.incidentId === 'string')
+    && isOneOf(value.corridor, ['Central', 'Western', 'Harbour', 'Trans-Harbour', 'BEST'])
+    && isOneOf(value.direction, ['UP', 'DOWN', 'BOTH'])
+    && isOneOf(value.trackType, ['FAST', 'SLOW', 'ALL'])
+    && isOneOf(value.severity, ['LOW', 'MEDIUM', 'HIGH']);
+}
+
+export function isFeedSnapshot(value: unknown): value is FeedSnapshot {
+  return isRecord(value)
+    && Array.isArray(value.disruptions)
+    && value.disruptions.every(isDisruption)
+    && typeof value.lastSyncedAt === 'string'
+    && isOneOf(value.feedSourceStatus, ['LIVE', 'DEGRADED', 'CURATED_FALLBACK']);
+}
+
+function parseCachedSnapshot(serialized: unknown): FeedSnapshot | null {
+  try {
+    const parsed: unknown = typeof serialized === 'string' ? JSON.parse(serialized) : serialized;
+    if (isFeedSnapshot(parsed)) return parsed;
+  } catch {
+    // Invalid JSON is handled in the same way as an incompatible schema.
+  }
+  console.warn('Invalid cached advisory snapshot; recomputing.');
+  return null;
 }
 
 interface CacheMetrics {
@@ -66,9 +105,11 @@ export async function getCachedSnapshot(): Promise<FeedSnapshot | null> {
   if (hasKvConfig()) {
     try {
       const data = await kvFetch(`/get/${encodeURIComponent(SNAPSHOT_KEY)}`);
-      if (data?.result) {
-        metrics.hits++;
-        return JSON.parse(data.result) as FeedSnapshot;
+      if (data?.result !== null && data?.result !== undefined) {
+        const snapshot = parseCachedSnapshot(data.result);
+        if (snapshot) metrics.hits++;
+        else metrics.misses++;
+        return snapshot;
       }
     } catch {
       // Fall through to local memory cache on KV timeout/error
@@ -77,8 +118,10 @@ export async function getCachedSnapshot(): Promise<FeedSnapshot | null> {
 
   const local = memoryStore.get(SNAPSHOT_KEY);
   if (local && local.expiresAt > Date.now()) {
-    metrics.hits++;
-    return JSON.parse(local.value) as FeedSnapshot;
+    const snapshot = parseCachedSnapshot(local.value);
+    if (snapshot) metrics.hits++;
+    else metrics.misses++;
+    return snapshot;
   }
 
   metrics.misses++;

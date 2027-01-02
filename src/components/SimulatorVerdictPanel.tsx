@@ -10,6 +10,7 @@ import {
   XCircle, 
   Copy, 
   Check, 
+  MessageSquare,
   Sparkles, 
   ChevronDown, 
   ChevronUp, 
@@ -18,11 +19,12 @@ import {
 } from 'lucide-react';
 import { AnalysisResult, TimeShiftOption } from '../types/commute';
 import { RouteStatusBadge, ServiceTypeBadge } from './BestRouteBadges';
-import { createDepartureReminderIcs, formatWhatsAppSummary } from '../services/commuteAnalyzer';
+import { formatWhatsAppSummary } from '../services/commuteAnalyzer';
 import { getDepartureReminderTime, requestDepartureReminderPermission, showDepartureReminder } from '../utils/departureReminder';
 import { COPY_ERROR_MESSAGE, copyTextToClipboard } from '../utils/clipboard';
-import { downloadIcsFile } from '../utils/icsExport';
+import { createDepartureReminderIcs, downloadIcsFile } from '../utils/icsExport';
 import { buildRouteShareUrl } from '../hooks/useRouteQuerySync';
+import { buildWhatsAppShareUrl } from '../utils/share';
 
 interface ShareCalendarExportProps {
   analysisResult: AnalysisResult;
@@ -35,25 +37,31 @@ interface ShareCalendarExportProps {
 export const ShareCalendarExport: React.FC<ShareCalendarExportProps> = ({ analysisResult, origin, destination, selectedTimeShift, departureTime }) => {
   const [whatsAppCopied, setWhatsAppCopied] = useState(false);
   const [shareCopyError, setShareCopyError] = useState('');
+  const [calendarError, setCalendarError] = useState('');
   const [reminderMessage, setReminderMessage] = useState('');
   const [reminderScheduled, setReminderScheduled] = useState(false);
   const [reminderPending, setReminderPending] = useState(false);
   const reminderTimer = useRef<number | null>(null);
   const reminderRequest = useRef(0);
   const recommended = analysisResult.timeShifts.find(option => option.isBestWindow) ?? selectedTimeShift ?? analysisResult.timeShifts[0] ?? { label: 'Selected departure', departureTime };
+  const calendarTrip = selectedTimeShift ?? analysisResult.timeShifts.find(option => option.isBestWindow) ?? analysisResult.timeShifts[0];
   const disruptionReason = analysisResult.matchedAlerts[0]?.rawText ?? analysisResult.explanation;
-  const shareInput = { origin, destination, departureTime: selectedTimeShift?.departureTime ?? departureTime, recommendedWindow: { label: recommended.label, departureTime: recommended.departureTime }, disruptionReason };
+  const shareInput = {
+    origin,
+    destination,
+    departureTime: selectedTimeShift?.departureTime ?? departureTime,
+    recommendedWindow: {
+      label: recommended.label,
+      departureTime: recommended.departureTime,
+      ...('arrivalTime' in recommended && recommended.arrivalTime ? { arrivalTime: recommended.arrivalTime } : {}),
+    },
+    disruptionReason,
+  };
+  const shareMessage = `${formatWhatsAppSummary(shareInput)}\n\nOpen this commute: ${buildRouteShareUrl(origin, destination, shareInput.departureTime)}`;
 
   const copyWhatsAppSummary = async () => {
     setShareCopyError('');
-    const shareUrl = buildRouteShareUrl(
-      origin,
-      destination,
-      selectedTimeShift?.departureTime ?? departureTime
-    );
-    const result = await copyTextToClipboard(
-      `${formatWhatsAppSummary(shareInput)}\n\nOpen this commute: ${shareUrl}`
-    );
+    const result = await copyTextToClipboard(shareMessage);
     if (result.ok) {
       setWhatsAppCopied(true);
       window.setTimeout(() => setWhatsAppCopied(false), 2500);
@@ -64,14 +72,20 @@ export const ShareCalendarExport: React.FC<ShareCalendarExportProps> = ({ analys
   };
 
   const exportCalendarReminder = () => {
-    downloadIcsFile({
-      origin,
-      destination,
-      departureTime: recommended.departureTime,
-      arrivalTime: '09:30 AM',
-      summary: `Commute: ${origin} to ${destination}`,
-      description: `AURA Mumbai Commute Intelligence. Recommended departure: ${recommended.departureTime}.`
-    });
+    if (!calendarTrip) return;
+    setCalendarError('');
+    try {
+      downloadIcsFile({
+        origin,
+        destination,
+        departureTime: calendarTrip.departureTime,
+        arrivalTime: calendarTrip.arrivalTime,
+        summary: `Commute: ${origin} to ${destination}`,
+        description: `AURA Mumbai Commute Intelligence. Departure: ${calendarTrip.departureTime}. Arrival: ${calendarTrip.arrivalTime}.`
+      });
+    } catch {
+      setCalendarError('Unable to export the trip. Please select a valid commute plan.');
+    }
   };
 
   return (
@@ -85,10 +99,15 @@ export const ShareCalendarExport: React.FC<ShareCalendarExportProps> = ({ analys
           {whatsAppCopied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
           {whatsAppCopied ? 'Copied!' : 'Copy WhatsApp Summary'}
         </button>
-        <button onClick={exportCalendarReminder} className="py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs transition-colors flex items-center justify-center gap-2 shadow-lg">
+        <a href={buildWhatsAppShareUrl(shareMessage)} target="_blank" rel="noopener noreferrer" className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition-colors flex items-center justify-center gap-2 shadow-lg">
+          <MessageSquare className="w-4 h-4" />Send on WhatsApp
+        </a>
+        <button onClick={exportCalendarReminder} disabled={!calendarTrip} className="sm:col-span-2 py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs transition-colors flex items-center justify-center gap-2 shadow-lg">
           <Sparkles className="w-4 h-4" />Export .ics Reminder
         </button>
       </div>
+      {!calendarTrip && <p className="text-[11px] text-slate-400">Select a commute plan with departure and arrival times to export.</p>}
+      {calendarError && <p role="alert" className="text-[11px] font-medium text-rose-400">{calendarError}</p>}
       {shareCopyError && <p role="alert" className="text-[11px] font-medium text-rose-400">{shareCopyError}</p>}
     </div>
   );

@@ -35,15 +35,60 @@ export function isSupportedLocale(value: unknown): value is Locale {
   return typeof value === 'string' && (SUPPORTED_LOCALES as readonly string[]).includes(value);
 }
 
-/** Reads the persisted locale safely. Never throws and always falls back to `en`. */
-export function loadStoredLocale(): Locale {
-  if (typeof window === 'undefined') return DEFAULT_LOCALE;
+/** Reads a validated locale from localStorage, or `null` when absent, invalid, or unavailable. */
+function readStoredLocale(): Locale | null {
+  if (typeof window === 'undefined') return null;
   try {
     const raw = window.localStorage?.getItem(LOCALE_STORAGE_KEY);
-    return isSupportedLocale(raw) ? raw : DEFAULT_LOCALE;
+    return isSupportedLocale(raw) ? raw : null;
   } catch {
-    return DEFAULT_LOCALE;
+    return null;
   }
+}
+
+/** Reads the persisted locale safely. Never throws and always falls back to `en`. */
+export function loadStoredLocale(): Locale {
+  return readStoredLocale() ?? DEFAULT_LOCALE;
+}
+
+/**
+ * Detects the best supported app locale from `navigator.languages` (or `navigator.language`).
+ * Matches primary language subtags (e.g. `mr-IN` -> `mr`, `hi-IN` -> `hi`) and safely falls back to `en`.
+ */
+export function detectBrowserLocale(languages?: readonly string[] | null): Locale {
+  let candidates: readonly string[] = [];
+  if (languages !== undefined) {
+    candidates = Array.isArray(languages) ? languages : [];
+  } else {
+    try {
+      const nav =
+        typeof window !== 'undefined'
+          ? window.navigator
+          : typeof navigator !== 'undefined'
+            ? navigator
+            : undefined;
+      if (nav?.languages && nav.languages.length > 0) {
+        candidates = nav.languages;
+      } else if (typeof nav?.language === 'string' && nav.language) {
+        candidates = [nav.language];
+      }
+    } catch {
+      return DEFAULT_LOCALE;
+    }
+  }
+  for (const entry of candidates) {
+    if (typeof entry !== 'string') continue;
+    const primary = entry.trim().toLowerCase().split(/[-_]/)[0];
+    if (isSupportedLocale(primary)) {
+      return primary;
+    }
+  }
+  return DEFAULT_LOCALE;
+}
+
+/** Resolves initial locale: explicit localStorage choice always overrides browser detection. */
+export function resolveInitialLocale(languages?: readonly string[] | null): Locale {
+  return readStoredLocale() ?? detectBrowserLocale(languages);
 }
 
 /** Persists a validated locale safely. Never throws. */

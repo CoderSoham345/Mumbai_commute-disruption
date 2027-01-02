@@ -71,7 +71,7 @@ test('localizes WhatsApp, Slack, and SMS templates for en, mr, and hi across bot
     advisories: ['Central line block Thane to Kurla'],
   };
 
-  const expectations: Record<PingLanguage, Record<PingTone, { heading: string; smsStart: string }>> = {
+  const expectations: Record<PingLanguage, Record<Exclude<PingTone, 'hinglish'>, { heading: string; smsStart: string }>> = {
     en: {
       casual: { heading: 'Commute heads-up', smsStart: 'FYI ' },
       formal: { heading: 'Commute advisory', smsStart: 'Advisory ' },
@@ -469,4 +469,45 @@ test('overlong core with non-GSM English stays intact and reports overflow', () 
   assert.equal(info.encoding, 'UCS-2');
   assert.equal(info.limit, UNICODE_SMS_LIMIT);
   assert.equal(info.exceedsSingleSegment, true);
+});
+
+test('Hinglish keeps the route, time, delay and advisory codes intact on WhatsApp and Slack', () => {
+  for (const format of ['whatsapp', 'slack'] as const) {
+    const text = formatStatusPing({
+      ...details, verdict: 'MINOR DELAY', advisories: ['BEST A-123 from Dadar'],
+    }, format, 'hinglish');
+    assert.ok(text.startsWith(format === 'slack' ? ':train:' : '🚆'));
+    assert.ok(text.includes('Bhandup → CSMT'));
+    assert.ok(text.includes('12:30 PM'));
+    assert.ok(text.includes('Thoda delay hai (+15m)'));
+    assert.ok(text.includes('01:00 PM ko niklo.'));
+    assert.ok(text.includes('BEST A-123 from Dadar'));
+  }
+});
+
+test('Hinglish SMS keeps whole route codes and timings when the action is long', () => {
+  const trip = { ...details, verdict: 'REROUTE NEEDED', action: 'BEST A-123 try karo.' };
+  const sms = formatStatusPing(trip, 'sms', 'hinglish');
+  assert.ok(sms.includes('Dusra route lena padega'));
+  assert.ok(sms.includes('BEST A-123'));
+  const long = formatStatusPing({ ...trip, action: trip.action.repeat(20) }, 'sms', 'hinglish');
+  assert.equal(long, 'Bhandup->CSMT 12:30 PM: Dusra route lena padega (+15m). 01:00 PM ko niklo.');
+  assert.ok(long.length <= SMS_LIMIT);
+});
+
+test('Hinglish skips missing details and leaves unfamiliar verdicts unchanged', () => {
+  const trip = { ...details, departure: undefined, advisories: [], delay: '0 mins' };
+  const text = formatStatusPing({ ...trip, verdict: 'NO IMPACT' }, 'whatsapp', 'hinglish');
+  assert.ok(text.includes('Route clear hai (0 mins)'));
+  assert.doesNotMatch(text, /niklo|Dhyaan rahe|undefined/);
+  assert.ok(formatStatusPing(trip, 'slack', 'hinglish').includes('Disrupted'));
+});
+
+test('Hinglish SMS drops a whole action when Unicode or GSM extension characters exceed one segment', () => {
+  for (const action of ['🚆'.repeat(15), '^'.repeat(60)]) {
+    const message = formatStatusPing({ ...details, action }, 'sms', 'hinglish');
+    assert.equal(getSmsSegmentInfo(message).exceedsSingleSegment, false);
+    assert.match(message, /Bhandup->CSMT 12:30 PM/);
+    assert.doesNotMatch(message, /🚆|\^/);
+  }
 });
