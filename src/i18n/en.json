@@ -258,6 +258,14 @@
           "thane": "Board towards the Kalyan/North end for quicker FOB access to Trans-Harbour Platforms 9/10.",
           "csmt": "Board towards the front (CSMT/South end) for direct concourse access between Main Line and Harbour platforms."
         }
+      },
+      "nearbyAlternatives": {
+        "ariaLabel": "Nearby alternative stations",
+        "heading": "Nearby alternative for {{station}}:",
+        "originHint": "{{reason}}. Start from a parallel station instead:",
+        "destinationHint": "{{reason}}. Consider ending at a parallel station:",
+        "rerouteFrom": "Re-route from {{station}}",
+        "rerouteTo": "Re-route to {{station}}"
       }
     },
     "smartShift": {

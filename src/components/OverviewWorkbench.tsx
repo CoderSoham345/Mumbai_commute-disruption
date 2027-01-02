@@ -430,6 +430,7 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
           requestedStep={requestedStep}
           onStepRequestHandled={onStepRequestHandled}
           weatherMode={weatherMode}
+          matchedAlerts={analysisResult?.matchedAlerts ?? []}
           onLockPlan={() => onAnalyze()}
           onRecordLockedTrip={onRecordLockedTrip}
           scheduledDate={scheduledDate}

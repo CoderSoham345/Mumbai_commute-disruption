@@ -39,6 +39,13 @@ import { analyzeTripTransfers } from '../engine/multiLegAnalyzer';
 import type { WeatherMode } from '../types/commute';
 import { useI18n } from '../i18n/I18nContext';
 import { getRouteTransferTips } from '../utils/transferTips';
+ feat/306-alternate-station-suggester
+import { getTripNearbyAlternatives, type EndpointRole } from '../utils/nearbyStations';
+import { NearbyAlternativeBanner } from './NearbyAlternativeBanner';
+import type { MatchedAdvisory } from '../types/commute';
+ feat/245-fast-slow-stop-count
+
+ main
 import { countIntermediateStops } from '../utils/stopCount';
 import { estimateFares } from '../utils/fareEstimator';
 import { buildCandidateDepartures } from '../utils/candidateDepartures';
@@ -72,8 +79,12 @@ interface TripPlannerPanelProps {
   onLockPlan: () => void;
   onRecordLockedTrip?: (info: { departureTime: string; shiftedMinutes: number; estimatedMinutesSaved: number }) => void;
   weatherMode?: WeatherMode;
+ feat/306-alternate-station-suggester
+  matchedAlerts?: readonly MatchedAdvisory[];
+
   scheduledDate?: string | null;
   onScheduledDateChange?: (date: string | null) => void;
+ main
 }
 
 export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
@@ -97,8 +108,12 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
   onLockPlan,
   onRecordLockedTrip,
   weatherMode = 'normal',
+ feat/306-alternate-station-suggester
+  matchedAlerts = [],
+
   scheduledDate: scheduledDateProp,
   onScheduledDateChange,
+ main
 }) => {
   const { t } = useI18n();
   const [plannerStep, setPlannerStep] = useState<number>(1);
@@ -327,6 +342,21 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
     selectedTrip,
   });
   const primaryTransferTip = transferTips[0] ?? null;
+  const nearbyAlternativeGroups = getTripNearbyAlternatives({
+    origin,
+    destination,
+    weatherMode,
+    matchedAlerts,
+  });
+  const handleRerouteNearby = (role: EndpointRole, station: string) => {
+    setStationValidationError(false);
+    if (role === 'origin') {
+      setOrigin(station);
+    } else {
+      setDestination(station);
+    }
+    onLockPlan();
+  };
 
   // The simulator refreshes its schedule around a selected departure. An
   // old row ID can then point to a different time or even a previous trip.
@@ -817,6 +847,10 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
                 )}
               </section>
             ) : null}
+
+            {nearbyAlternativeGroups.length > 0 && (
+              <NearbyAlternativeBanner groups={nearbyAlternativeGroups} onReroute={handleRerouteNearby} />
+            )}
 
             {primaryTransferTip && (
               <div
