@@ -67,15 +67,12 @@ interface OverviewWorkbenchProps {
   weatherMode: WeatherMode;
   setWeatherMode: (mode: WeatherMode) => void;
   onResetWorkbench?: () => void;
- feat/285-monsoon-severity-nudge
   monsoonNudgeDismissed?: boolean;
   onDismissMonsoonNudge?: () => void;
   currentDate?: Date;
-
   commuteHistory?: readonly LockedTripEntry[];
   onClearCommuteHistory?: () => void;
   onRecordLockedTrip?: (info: { departureTime: string; shiftedMinutes: number; estimatedMinutesSaved: number }) => void;
- main
 }
 
 export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
@@ -107,15 +104,12 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
   weatherMode,
   setWeatherMode,
   onResetWorkbench,
- feat/285-monsoon-severity-nudge
   monsoonNudgeDismissed,
   onDismissMonsoonNudge,
   currentDate,
-
   commuteHistory = [],
   onClearCommuteHistory = () => {},
   onRecordLockedTrip,
- main
 }) => {
   const { t } = useI18n();
   const {

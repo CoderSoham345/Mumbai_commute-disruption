@@ -39,15 +39,9 @@ import { analyzeTripTransfers } from '../engine/multiLegAnalyzer';
 import type { WeatherMode } from '../types/commute';
 import { useI18n } from '../i18n/I18nContext';
 import { getRouteTransferTips } from '../utils/transferTips';
- feat/245-fast-slow-stop-count
 import { countIntermediateStops } from '../utils/stopCount';
-
- fix/236-fare-estimator
 import { estimateFares } from '../utils/fareEstimator';
-
 import { buildCandidateDepartures } from '../utils/candidateDepartures';
- main
- main
 
 const CROWD_BADGE_CLASSES: Record<CrowdLevel, string> = {
   Low: 'bg-emerald-950/60 text-emerald-300 border-emerald-800',
