@@ -22,6 +22,7 @@ import { SUNDAY_MEGA_BLOCK_PACK, WEEKDAY_PEAK_PACK } from '../services/commuteAn
 import { loadAllPresets, saveCustomPreset, deleteCustomPreset, reorderSavedTrips, type CommutePreset } from '../data/presets';
 import { AnalysisResult, CommuteModeFilter, ScheduleRow, WeatherMode } from '../types/commute';
 import { getWaterloggingHubInfo } from '../services/waterloggingRisk';
+import { shouldShowMonsoonNudge } from '../utils/monsoonNudge';
 import { TripPlannerPanel } from './TripPlannerPanel';
 import { AdvisoryList } from './AdvisoryList';
 import { ParserDiagnostics } from './ParserDiagnostics';
@@ -59,9 +60,15 @@ interface OverviewWorkbenchProps {
   weatherMode: WeatherMode;
   setWeatherMode: (mode: WeatherMode) => void;
   onResetWorkbench?: () => void;
+ feat/285-monsoon-severity-nudge
+  monsoonNudgeDismissed?: boolean;
+  onDismissMonsoonNudge?: () => void;
+  currentDate?: Date;
+
   commuteHistory?: readonly LockedTripEntry[];
   onClearCommuteHistory?: () => void;
   onRecordLockedTrip?: (info: { departureTime: string; shiftedMinutes: number; estimatedMinutesSaved: number }) => void;
+ main
 }
 
 export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
@@ -92,11 +99,28 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
   weatherMode,
   setWeatherMode,
   onResetWorkbench,
+ feat/285-monsoon-severity-nudge
+  monsoonNudgeDismissed,
+  onDismissMonsoonNudge,
+  currentDate,
+
   commuteHistory = [],
   onClearCommuteHistory = () => {},
   onRecordLockedTrip,
+ main
 }) => {
   const { t } = useI18n();
+  const [localNudgeDismissed, setLocalNudgeDismissed] = useState(false);
+  const isNudgeDismissed = monsoonNudgeDismissed ?? localNudgeDismissed;
+  const showMonsoonNudge = shouldShowMonsoonNudge({
+    weatherMode,
+    dismissed: isNudgeDismissed,
+    now: currentDate,
+  });
+  const handleDismissNudge = () => {
+    setLocalNudgeDismissed(true);
+    onDismissMonsoonNudge?.();
+  };
   const originHub = getWaterloggingHubInfo(origin, weatherMode);
   const destinationHub = getWaterloggingHubInfo(destination, weatherMode);
   const affectedHubs = [originHub, destinationHub].filter((hub): hub is NonNullable<typeof hub> => Boolean(hub));
@@ -462,6 +486,31 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
               );
             })}
           </div>
+          {showMonsoonNudge && (
+            <div
+              role="status"
+              aria-live="polite"
+              data-testid="monsoon-nudge-chip"
+              className="flex items-center justify-between gap-2 rounded-2xl border border-sky-500/40 bg-sky-950/50 px-3 py-2 text-[11px] text-sky-200"
+            >
+              <button
+                type="button"
+                onClick={() => setWeatherMode('heavy_rain')}
+                aria-label={t('workbench.weather.switchToHeavyAria')}
+                className="flex-1 text-left font-semibold hover:text-white underline-offset-2 hover:underline focus:outline-none focus:ring-2 focus:ring-sky-400 rounded"
+              >
+                {t('workbench.weather.monsoonNudge')}
+              </button>
+              <button
+                type="button"
+                onClick={handleDismissNudge}
+                aria-label={t('workbench.weather.dismissNudgeAria')}
+                className="p-0.5 rounded text-sky-300 hover:text-white hover:bg-sky-900/60 focus:outline-none focus:ring-2 focus:ring-sky-400 shrink-0"
+              >
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          )}
           {affectedHubs.length > 0 && (
             <div className="flex flex-wrap gap-1.5 pt-1">
               {affectedHubs.map(hub => (

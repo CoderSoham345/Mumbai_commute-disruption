@@ -36,6 +36,10 @@ import { KeyboardShortcuts } from './components/KeyboardShortcuts';
 import { routeStatus } from './utils/routeStatus';
 import { areSameStation } from './utils/stationSelect';
 import {
+  loadMonsoonNudgeDismissed,
+  saveMonsoonNudgeDismissed,
+} from './utils/monsoonNudge';
+import {
   createDefaultPlannerSnapshot,
   PlannerSnapshot,
   UNDO_TOAST_DURATION_MS,
@@ -103,7 +107,11 @@ function AppShell() {
   const advisoryTimeline = useAdvisoryTimeline(debouncedAdvisoriesText);
   const [selectedTimeShift, setSelectedTimeShift] = useState<TimeShiftOption | null>(null);
   const [selectedTrip, setSelectedTrip] = useState<ScheduleRow | null>(null);
+ feat/285-monsoon-severity-nudge
+  const [monsoonNudgeDismissed, setMonsoonNudgeDismissed] = useState(loadMonsoonNudgeDismissed);
+
   const [commuteHistory, setCommuteHistory] = useState<LockedTripEntry[]>(loadCommuteHistory);
+ main
   const [plannerStepRequest, setPlannerStepRequest] = useState<{ step: number; nonce: number } | null>(null);
   const plannerStepNonceRef = useRef(0);
   const [undoSnapshot, setUndoSnapshot] = useState<PlannerSnapshot | null>(null);
@@ -434,6 +442,11 @@ function AppShell() {
               resultsFocusTrigger={resultsFocusTrigger}
               weatherMode={weatherMode}
               setWeatherMode={setWeatherMode}
+              monsoonNudgeDismissed={monsoonNudgeDismissed}
+              onDismissMonsoonNudge={() => {
+                saveMonsoonNudgeDismissed();
+                setMonsoonNudgeDismissed(true);
+              }}
               onResetWorkbench={handleResetWorkbench}
               commuteHistory={commuteHistory}
               onClearCommuteHistory={() => setCommuteHistory(clearCommuteHistory())}
