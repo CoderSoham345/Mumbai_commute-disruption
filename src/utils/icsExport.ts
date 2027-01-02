@@ -208,9 +208,9 @@ export function generateIcsContent(event: IcsTripEvent, now = new Date()): strin
     `DTSTAMP:${nowStamp}`,
     `DTSTART;TZID=Asia/Kolkata:${dtStart}`,
     `DTEND;TZID=Asia/Kolkata:${dtEnd}`,
-    `SUMMARY:${summary}`,
-    `DESCRIPTION:${description.replace(/\n/g, '\\n')}`,
-    `LOCATION:${event.origin} to ${event.destination}, Mumbai`,
+    `SUMMARY:${escapeIcsText(summary)}`,
+    `DESCRIPTION:${escapeIcsText(description)}`,
+    `LOCATION:${escapeIcsText(`${event.origin} to ${event.destination}, Mumbai`)}`,
     'STATUS:CONFIRMED',
     'BEGIN:VALARM',
     'TRIGGER:-PT15M',
@@ -218,8 +218,11 @@ export function generateIcsContent(event: IcsTripEvent, now = new Date()): strin
     'ACTION:DISPLAY',
     'END:VALARM',
     'END:VEVENT',
-    'END:VCALENDAR'
-  ].join('\r\n');
+    'END:VCALENDAR',
+    '',
+  ]
+    .map(foldIcsLine)
+    .join('\r\n');
 }
 
 /**
