@@ -70,6 +70,8 @@ test('Navbar renders a single active tab indicator that moves across tabs and pr
             weatherMode: 'normal',
             onOpenSettings: () => {},
             onOpenDraft: () => {},
+            corridorHealth: [],
+            onSelectCorridor: () => {},
           }),
         );
 

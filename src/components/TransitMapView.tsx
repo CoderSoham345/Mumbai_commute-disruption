@@ -22,6 +22,7 @@ interface TransitMapViewProps {
   mapAlerts: MapSegmentAlert[];
   timeShifts: TimeShiftOption[];
   weatherMode?: WeatherMode;
+  focusRequest?: { corridor: MapCorridor; nonce: number } | null;
 }
 
 // Legend colours come from the same data as the drawn lines, so they always match.
@@ -66,10 +67,13 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
   setDestination,
   mapAlerts,
   weatherMode = 'normal',
+  focusRequest,
 }) => {
   const [mapModeFilter, setMapModeFilter] = useState<'All' | 'Railway' | 'BEST'>('All');
   const [sliderTime, setSliderTime] = useState(750); // 12:30 PM in minutes
-  const [activeCorridorFilters, setActiveCorridorFilters] = useState<MapCorridor[]>([...MAP_CORRIDORS]);
+  const [activeCorridorFilters, setActiveCorridorFilters] = useState<MapCorridor[]>(() =>
+    focusRequest ? [focusRequest.corridor] : [...MAP_CORRIDORS],
+  );
   const [corridorToast, setCorridorToast] = useState<{ id: number; message: string; enabled: boolean } | null>(null);
   const toastIdRef = useRef(0);
   const [showWaterlogging, setShowWaterlogging] = useState(weatherMode === 'heavy_rain');
@@ -259,6 +263,10 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
       setOpenHotspot(null);
     }
   }, [weatherMode]);
+
+  useEffect(() => {
+    if (focusRequest) setActiveCorridorFilters([focusRequest.corridor]);
+  }, [focusRequest]);
 
   useEffect(() => {
     if (!corridorToast) return;

@@ -90,7 +90,15 @@
     "linkCopied": "Link Copied!",
     "exportShareTitle": "Copy shareable link with current route parameters",
     "apiSettingsAria": "Configure backend API",
-    "apiSettingsTitle": "API Settings"
+    "apiSettingsTitle": "API Settings",
+    "corridorHealth": {
+      "ariaLabel": "Corridor health overview",
+      "status": {
+        "normal": "Normal",
+        "delayed": "Delayed",
+        "disrupted": "Disrupted"
+      }
+    }
   },
   "workbench": {
     "sectionTitle": "TRIP PLANNER & TIME SELECTOR",

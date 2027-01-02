@@ -5,7 +5,7 @@ import { inferTripRoutePath } from '../engine/multiLegAnalyzer';
 import { getStepFreeAccessGuidance } from '../data/stepFreeAccess';
 import { assessWaterloggingRisk, monsoonDelayMins, normalizeWeatherMode, type WaterloggingAssessment } from './waterloggingRisk';
 import type { WaterloggingHotspot } from '../data/waterloggingHotspots';
-import { BEST_BUS_ROUTES, CORRIDOR_STATIONS, SUNDAY_MEGA_BLOCK_PACK, WEEKDAY_PEAK_PACK } from '../data/mumbaiTransitData';
+import { BEST_BUS_ROUTES, CORRIDOR_LINES, CORRIDOR_STATIONS, SUNDAY_MEGA_BLOCK_PACK, WEEKDAY_PEAK_PACK } from '../data/mumbaiTransitData';
 
 import { uniqueIncidents } from '../utils/advisories.js';
 import { STATION_NAMES } from '../data/stationNames';
@@ -44,10 +44,17 @@ const corridorOrder: Record<string, CorridorType> = {
   'Central Line': 'Central', 'Western Line': 'Western', 'Harbour Line': 'Harbour', 'BEST Bus Hubs & Corridors': 'BEST',
 };
 const stationCorridors = new Map<string, CorridorType[]>();
+const transHarbourStations = CORRIDOR_LINES.find((line) => line.name === 'Trans-Harbour')?.nodes ?? [];
+const addStationCorridor = (station: string, corridor: CorridorType) => {
+  const key = station.toLowerCase();
+  const list = stationCorridors.get(key) ?? [];
+  if (!list.includes(corridor)) list.push(corridor);
+  stationCorridors.set(key, list);
+};
 for (const [line, stations] of Object.entries(CORRIDOR_STATIONS)) for (const station of stations) {
-  const list = stationCorridors.get(station.toLowerCase()) ?? [];
-  list.push(corridorOrder[line] ?? 'General'); stationCorridors.set(station.toLowerCase(), list);
+  addStationCorridor(station, corridorOrder[line] ?? 'General');
 }
+for (const station of transHarbourStations) addStationCorridor(station, 'Trans-Harbour');
 // Longest names first, so a short station name never replaces part of a longer one.
 const DEVANAGARI_STATIONS = Object.entries(STATION_NAMES)
   .flatMap(([english, names]) => [names.mr, names.hi, ...(names.aliases ?? [])]
@@ -81,13 +88,11 @@ export const inferCorridor = (raw: string): CorridorType => {
   const t = normalizeMultilingual(raw).toLowerCase();
   if (/\bbest\b|\bbus\b|route\s*(398|496|311|a-422)|बेस्ट\s*(?:बस|मार्ग)/i.test(t)) return 'BEST';
   if (/western|churchgate|borivali|goregaon|पश्चिम\s*(?:रेल|मार्ग|लाईन|लाइन)/.test(t)) return 'Western';
-  if (/ट्रान्स[\s-]*हार्बर|ट्रांस[\s-]*हार्बर/.test(t)) return 'Trans-Harbour';
+  if (/ट्रान्स[\s-]*हार्बर|ट्रांस[\s-]*हार्बर|trans[\s-]*harbour|airoli/.test(t)) return 'Trans-Harbour';
   if (/harbour|mankhurd|vashi|panvel|हार्बर/.test(t)) return 'Harbour';
-
-  if (/trans.harbour|airoli/.test(t)) return 'Trans-Harbour';
   return 'Central';
 };
-const inferSeverity = (text: string): SeverityType => {
+export const inferSeverity = (text: string): SeverityType => {
   const t = text.normalize('NFC').toLowerCase();
   if (/block|ब्लॉक/.test(t)) return 'Block';
   if (/cancel|suspend|रद्द|निरस्त/.test(t)) return 'Cancellation';
@@ -105,6 +110,9 @@ const segmentFor = (text: string) => {
   return m ? { from: m[1].trim(), to: m[2].trim() } : null;
 };
 const stationIndex = (station: string, corridor: CorridorType) => {
+  if (corridor === 'Trans-Harbour') {
+    return transHarbourStations.findIndex(s => s.toLowerCase() === station.toLowerCase());
+  }
   const line = Object.entries(corridorOrder).find(([, c]) => c === corridor)?.[0];
   return line ? CORRIDOR_STATIONS[line].findIndex(s => s.toLowerCase() === station.toLowerCase()) : -1;
 };
