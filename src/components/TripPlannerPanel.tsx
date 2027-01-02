@@ -39,22 +39,15 @@ import { analyzeTripTransfers } from '../engine/multiLegAnalyzer';
 import type { WeatherMode } from '../types/commute';
 import { useI18n } from '../i18n/I18nContext';
 import { getRouteTransferTips } from '../utils/transferTips';
- feat/306-alternate-station-suggester
 import { getTripNearbyAlternatives, type EndpointRole } from '../utils/nearbyStations';
 import { NearbyAlternativeBanner } from './NearbyAlternativeBanner';
 import type { MatchedAdvisory } from '../types/commute';
- feat/245-fast-slow-stop-count
-
- main
 import { countIntermediateStops } from '../utils/stopCount';
 import { estimateFares } from '../utils/fareEstimator';
 import { buildCandidateDepartures } from '../utils/candidateDepartures';
- feat/direct-only-route-filter
 import { filterByDirectness } from '../utils/directnessFilter';
-
 import { currentMumbaiClock, mumbaiDateOffset } from '../utils/mumbaiTime';
 import { PastDeparturePill } from './PastDeparturePill';
- main
 
 const CROWD_BADGE_CLASSES: Record<CrowdLevel, string> = {
   Low: 'bg-emerald-950/60 text-emerald-300 border-emerald-800',
@@ -83,12 +76,9 @@ interface TripPlannerPanelProps {
   onLockPlan: () => void;
   onRecordLockedTrip?: (info: { departureTime: string; shiftedMinutes: number; estimatedMinutesSaved: number }) => void;
   weatherMode?: WeatherMode;
- feat/306-alternate-station-suggester
   matchedAlerts?: readonly MatchedAdvisory[];
-
   scheduledDate?: string | null;
   onScheduledDateChange?: (date: string | null) => void;
- main
 }
 
 export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
@@ -112,12 +102,9 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
   onLockPlan,
   onRecordLockedTrip,
   weatherMode = 'normal',
- feat/306-alternate-station-suggester
   matchedAlerts = [],
-
   scheduledDate: scheduledDateProp,
   onScheduledDateChange,
- main
 }) => {
   const { t } = useI18n();
   const [plannerStep, setPlannerStep] = useState<number>(1);
