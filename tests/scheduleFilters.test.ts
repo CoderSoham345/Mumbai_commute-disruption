@@ -177,6 +177,59 @@ test('crowd filter uses estimateCrowdComfort and combines cleanly with other fil
   );
 });
 
+test('High crowd filter returns no rows on the weekend timetable', () => {
+  assert.deepEqual(
+    filterSchedules(sampleSchedules, { ...defaults, crowdFilter: 'High', serviceDay: 'weekend' }, 'Bhandup', 'CSMT'),
+    [],
+  );
+});
+
+test('Sunday opens on the weekend timetable and Weekday switches it back', async () => {
+  const { document, unmount } = await mount(SchedulesView, {
+    schedules: sampleSchedules,
+    origin: 'Bhandup',
+    destination: 'CSMT',
+    travelTime: '08:45 AM',
+    now: new Date(2027, 0, 3), // Sunday
+  });
+  const getButton = (label: string) =>
+    [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === label)!;
+
+  assert.equal(getButton('Weekend & Holiday').getAttribute('aria-pressed'), 'true');
+  assert.match(document.body.textContent!, /Sunday mega blocks/);
+  assert.match(document.body.textContent!, /Every 18 mins/);
+  assert.doesNotMatch(document.body.textContent!, /High Crowd/);
+
+  await act(async () => { getButton('Weekday').click(); });
+  assert.equal(getButton('Weekday').getAttribute('aria-pressed'), 'true');
+  assert.doesNotMatch(document.body.textContent!, /Sunday mega blocks/);
+  assert.match(document.body.textContent!, /Every 12 mins/);
+  assert.match(document.body.textContent!, /High Crowd/);
+
+  await unmount();
+});
+
+test('Monday opens on the weekday timetable, and changing the day does not enable Clear Filters', async () => {
+  const { document, unmount } = await mount(SchedulesView, {
+    schedules: sampleSchedules,
+    origin: 'Bhandup',
+    destination: 'CSMT',
+    travelTime: '08:45 AM',
+    now: new Date(2027, 0, 4), // Monday
+  });
+  const getButton = (label: string) =>
+    [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === label)!;
+
+  assert.equal(getButton('Weekday').getAttribute('aria-pressed'), 'true');
+  assert.doesNotMatch(document.body.textContent!, /Sunday mega blocks/);
+
+  await act(async () => { getButton('Weekend & Holiday').click(); });
+  assert.equal(getButton('Weekend & Holiday').getAttribute('aria-pressed'), 'true');
+  assert.equal(getButton('Clear Filters').disabled, true);
+
+  await unmount();
+});
+
 test('SchedulesView supports interactive filtering, Clear Filters, result count, and empty state', async () => {
   const selected: ScheduleRow[] = [];
   const { window, document, unmount } = await mount(SchedulesView, {
@@ -469,6 +522,41 @@ test('TripPlannerPanel Step 2 route cards render metadata badges when present', 
   assert.match(text, /12-Car/);
   assert.match(text, /Ladies Special/);
   assert.match(text, /AC Local/);
+
+  await unmount();
+});
+
+test('TripPlannerPanel Step 2 route cards render fast vs slow intermediate stop counts', async () => {
+  const { document, unmount } = await mount(TripPlannerPanel, {
+    origin: 'Bhandup',
+    setOrigin: () => {},
+    destination: 'CSMT',
+    setDestination: () => {},
+    onSwapStations: () => {},
+    travelTime: '08:45 AM',
+    setTravelTime: () => {},
+    bufferMinutes: 30,
+    setBufferMinutes: () => {},
+    modeFilter: 'Train',
+    setModeFilter: () => {},
+    schedules: [
+      { ...sampleSchedules[0], trainType: 'Fast' },
+      { ...sampleSchedules[1], trainType: 'Slow' },
+    ],
+    selectedTrip: null,
+    onSelectTrip: () => {},
+    onLockPlan: () => {},
+  });
+
+  const nextButton = [...document.querySelectorAll('button')].find((b) =>
+    b.textContent?.includes('Next: Choose Your Ride'),
+  );
+  await act(async () => { nextButton?.click(); });
+
+  const text = document.body.textContent!;
+  assert.match(text, /Intermediate stops:/);
+  assert.match(text, /5 stops/);
+  assert.match(text, /14 stops/);
 
   await unmount();
 });

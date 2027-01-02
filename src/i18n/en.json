@@ -99,7 +99,10 @@
       "presetPlaceholder": "Preset name...",
       "save": "Save",
       "cancel": "Cancel",
-      "deletePresetAria": "Delete preset {{label}}"
+      "deletePresetAria": "Delete preset {{label}}",
+      "moveLeftAria": "Move {{label}} left",
+      "moveRightAria": "Move {{label}} right",
+      "moveAnnouncement": "Moved {{label}} to position {{position}} of {{total}}"
     },
     "weather": {
       "title": "Monsoon / Weather Mode",
@@ -202,6 +205,8 @@
       "departureLabel": "Departure:",
       "durationLabel": "Duration:",
       "mins": "{{mins}} mins",
+      "stopsLabel": "Intermediate stops:",
+      "stopsCount": "{{count}} stops",
       "crowdDisclaimer": "Crowd levels are heuristic estimates based on peak hours, direction and service type — not live crowd data.",
       "emptyTitle": "No rides match this filter",
       "emptyBody": "The current mode filter hides every departure for this trip. Reset it to see trains and buses again."
@@ -253,6 +258,27 @@
       "toSrOnly": "to",
       "button": "Shift Departure",
       "buttonAria": "Shift Departure to {{departure}}"
+    },
+    "fare": {
+      "title": "Estimated Fare",
+      "distanceUnknown": "distance unavailable",
+      "distanceApprox": "~{{km}} km",
+      "compare": "Compare:",
+      "railOnly": "Rail only",
+      "bestFeeder": "BEST feeder",
+      "railSingle": "Suburban Rail (single)",
+      "secondClass": "Second Class",
+      "firstClass": "First Class",
+      "acLocal": "AC Local",
+      "returnLabel": "Return (2x single)",
+      "monthlyPass": "Monthly pass",
+      "monthlySecond": "Monthly (Second)",
+      "monthlyFirst": "Monthly (First)",
+      "bestSingle": "BEST feeder / bus (single)",
+      "nonAcBus": "Non-AC bus",
+      "acBusTypical": "AC bus (typical)",
+      "bestNote": "Feeder fares vary by route & distance slab.",
+      "indicativeNote": "Indicative estimates only — actual fares may vary by route, distance slab, and operator updates."
     }
   }
 }

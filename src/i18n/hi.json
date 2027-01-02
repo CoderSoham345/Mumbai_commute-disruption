@@ -99,7 +99,10 @@
       "presetPlaceholder": "प्रीसेट नाम...",
       "save": "सहेजें",
       "cancel": "रद्द करें",
-      "deletePresetAria": "प्रीसेट {{label}} हटाएं"
+      "deletePresetAria": "प्रीसेट {{label}} हटाएं",
+      "moveLeftAria": "{{label}} को बाएँ ले जाएँ",
+      "moveRightAria": "{{label}} को दाएँ ले जाएँ",
+      "moveAnnouncement": "{{label}} को {{total}} में से स्थान {{position}} पर ले जाया गया"
     },
     "weather": {
       "title": "मानसून / मौसम मोड",
@@ -202,6 +205,8 @@
       "departureLabel": "प्रस्थान:",
       "durationLabel": "अवधि:",
       "mins": "{{mins}} मिनट",
+      "stopsLabel": "मध्यवर्ती स्टॉप्स:",
+      "stopsCount": "{{count}} स्टॉप्स",
       "crowdDisclaimer": "भीड़ का स्तर पीक घंटों, दिशा और सेवा प्रकार पर आधारित अनुमान है — लाइव भीड़ डेटा नहीं।",
       "emptyTitle": "इस फ़िल्टर से कोई सवारी नहीं मिली",
       "emptyBody": "मौजूदा मोड फ़िल्टर इस यात्रा की सभी रवानगियाँ छिपा रहा है। ट्रेन और बसें फिर से देखने के लिए इसे रीसेट करें।"
@@ -253,6 +258,27 @@
       "toSrOnly": "से",
       "button": "प्रस्थान बदलें",
       "buttonAria": "प्रस्थान समय {{departure}} पर बदलें"
+    },
+    "fare": {
+      "title": "अनुमानित किराया",
+      "distanceUnknown": "दूरी उपलब्ध नहीं",
+      "distanceApprox": "~{{km}} किमी",
+      "compare": "तुलना:",
+      "railOnly": "केवल रेल",
+      "bestFeeder": "BEST फीडर",
+      "railSingle": "उपनगरीय रेल (एकतरफ़ा)",
+      "secondClass": "द्वितीय श्रेणी",
+      "firstClass": "प्रथम श्रेणी",
+      "acLocal": "एसी लोकल",
+      "returnLabel": "वापसी (2x एकतरफ़ा)",
+      "monthlyPass": "मासिक पास",
+      "monthlySecond": "मासिक (द्वितीय)",
+      "monthlyFirst": "मासिक (प्रथम)",
+      "bestSingle": "BEST फीडर / बस (एकतरफ़ा)",
+      "nonAcBus": "नॉन-एसी बस",
+      "acBusTypical": "एसी बस (सामान्य)",
+      "bestNote": "फीडर किराया मार्ग और दूरी स्लैब के अनुसार बदलता है।",
+      "indicativeNote": "केवल संकेतात्मक अनुमान — वास्तविक किराया मार्ग, दूरी स्लैब और ऑपरेटर अपडेट के अनुसार बदल सकता है।"
     }
   }
 }
