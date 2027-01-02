@@ -210,15 +210,11 @@
       "departureLabel": "Departure:",
       "durationLabel": "Duration:",
       "mins": "{{mins}} mins",
- feat/245-fast-slow-stop-count
       "stopsLabel": "Intermediate stops:",
       "stopsCount": "{{count}} stops",
-      "crowdDisclaimer": "Crowd levels are heuristic estimates based on peak hours, direction and service type — not live crowd data."
-
       "crowdDisclaimer": "Crowd levels are heuristic estimates based on peak hours, direction and service type — not live crowd data.",
       "emptyTitle": "No rides match this filter",
       "emptyBody": "The current mode filter hides every departure for this trip. Reset it to see trains and buses again."
- main
     },
     "step3": {
       "lockedTitle": "Trip Plan Locked Successfully!",
