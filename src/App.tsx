@@ -4,6 +4,13 @@
  */
 
 import { addStationAnalysis, frequentStations, loadStationCounts } from './utils/frequentStations';
+import {
+  clearCommuteHistory,
+  loadCommuteHistory,
+  recordLockedTrip,
+  type LockedTripEntry,
+} from './utils/commuteHistory';
+
 import React, { lazy, Suspense, useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { getInitialRouteState, useRouteQuerySync } from './hooks/useRouteQuerySync';
 import { useDocumentMeta } from './hooks/useDocumentMeta';
@@ -26,12 +33,17 @@ import { KeyboardShortcuts } from './components/KeyboardShortcuts';
 import { routeStatus } from './utils/routeStatus';
 import { areSameStation } from './utils/stationSelect';
 import {
+  loadMonsoonNudgeDismissed,
+  saveMonsoonNudgeDismissed,
+} from './utils/monsoonNudge';
+import {
   createDefaultPlannerSnapshot,
   PlannerSnapshot,
   UNDO_TOAST_DURATION_MS,
 } from './utils/workbenchReset';
 import { OverviewWorkbench } from './components/OverviewWorkbench';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { DisruptionDraftPanel } from './components/DisruptionDraftPanel';
 import { InstallBanner } from './components/InstallBanner';
 import { UndoToast } from './components/UndoToast';
 import { I18nProvider, useI18n } from './i18n/I18nContext';
@@ -73,6 +85,7 @@ function AppShell() {
   useRouteQuerySync(origin, destination, travelTime, weatherMode);
   useDocumentMeta(origin, destination, travelTime);
   const [manualRun, setManualRun] = useState(0);
+  const [autoRefreshRun, setAutoRefreshRun] = useState(0);
   const [resultsFocusTrigger, setResultsFocusTrigger] = useState(0);
   const [bufferMinutes, setBufferMinutes] = useState<number>(30);
   const [modeFilter, setModeFilter] = useState<CommuteModeFilter>('All');
@@ -81,6 +94,7 @@ function AppShell() {
   const [useBackend, setUseBackend] = useState(false);
   const [backendBaseUrl, setBackendBaseUrl] = useState('');
   const [showApiSettings, setShowApiSettings] = useState(false);
+  const [showDraftPanel, setShowDraftPanel] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState<'idle' | 'checking' | 'connected' | 'offline'>('idle');
   const health = useHealthCheck({ baseUrl: useBackend ? backendBaseUrl : '', enabled: true });
 
@@ -91,6 +105,9 @@ function AppShell() {
   const advisoryTimeline = useAdvisoryTimeline(debouncedAdvisoriesText);
   const [selectedTimeShift, setSelectedTimeShift] = useState<TimeShiftOption | null>(null);
   const [selectedTrip, setSelectedTrip] = useState<ScheduleRow | null>(null);
+  const [monsoonNudgeDismissed, setMonsoonNudgeDismissed] = useState(loadMonsoonNudgeDismissed);
+
+  const [commuteHistory, setCommuteHistory] = useState<LockedTripEntry[]>(loadCommuteHistory);
   const [plannerStepRequest, setPlannerStepRequest] = useState<{ step: number; nonce: number } | null>(null);
   const plannerStepNonceRef = useRef(0);
   const [undoSnapshot, setUndoSnapshot] = useState<PlannerSnapshot | null>(null);
@@ -104,7 +121,7 @@ function AppShell() {
 
   useEffect(() => {
     const onWorkspaceKeyDown = (event: KeyboardEvent) => {
-      if (showApiSettings || shortcutsRef.current?.open) return;
+      if (showApiSettings || showDraftPanel || shortcutsRef.current?.open) return;
       const action = workspaceShortcut(event);
       if (!action) return;
       event.preventDefault();
@@ -126,7 +143,7 @@ function AppShell() {
     };
     window.addEventListener('keydown', onWorkspaceKeyDown);
     return () => window.removeEventListener('keydown', onWorkspaceKeyDown);
-  }, [origin, destination, weatherMode, showApiSettings, t]);
+  }, [origin, destination, weatherMode, showApiSettings, showDraftPanel, t]);
 
   const messageTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => {
@@ -212,7 +229,7 @@ function AppShell() {
       cancel();
       controller.abort();
     };
-  }, [origin, destination, travelTime, modeFilter, bufferMinutes, rawAdvisoriesText, weatherMode, manualRun]);
+  }, [origin, destination, travelTime, modeFilter, bufferMinutes, rawAdvisoriesText, weatherMode, manualRun, autoRefreshRun]);
 
   const handleTestConnection = async () => {
     setConnectionStatus('checking');
@@ -326,6 +343,7 @@ function AppShell() {
             travelTime={travelTime}
             weatherMode={weatherMode}
             onOpenSettings={() => setShowApiSettings(true)}
+            onOpenDraft={() => setShowDraftPanel(true)}
           />
 
           <HealthBanner
@@ -417,10 +435,29 @@ function AppShell() {
               analysisResult={analysisResult}
               isLoading={isLoading}
               onAnalyze={() => setManualRun(run => run + 1)}
+              onAutoRefresh={() => setAutoRefreshRun(run => run + 1)}
               resultsFocusTrigger={resultsFocusTrigger}
               weatherMode={weatherMode}
               setWeatherMode={setWeatherMode}
+              monsoonNudgeDismissed={monsoonNudgeDismissed}
+              onDismissMonsoonNudge={() => {
+                saveMonsoonNudgeDismissed();
+                setMonsoonNudgeDismissed(true);
+              }}
               onResetWorkbench={handleResetWorkbench}
+              commuteHistory={commuteHistory}
+              onClearCommuteHistory={() => setCommuteHistory(clearCommuteHistory())}
+              onRecordLockedTrip={(shiftInfo) => {
+                setCommuteHistory((prev) =>
+                  recordLockedTrip(prev, {
+                    origin,
+                    destination,
+                    departureTime: shiftInfo.departureTime,
+                    shiftedMinutes: shiftInfo.shiftedMinutes,
+                    estimatedMinutesSaved: shiftInfo.estimatedMinutesSaved,
+                  }),
+                );
+              }}
               onJumpView={(v) => setActiveView(v)}
               selectedTrip={selectedTrip}
               onSelectTrip={(trip) => { setSelectedTrip(trip); setTravelTime(trip.adjustedDeparture); }}
@@ -486,6 +523,8 @@ function AppShell() {
           </Suspense>
           </ErrorBoundary>
         </main>
+
+        <DisruptionDraftPanel open={showDraftPanel} onClose={() => setShowDraftPanel(false)} />
 
         <InstallBanner />
 

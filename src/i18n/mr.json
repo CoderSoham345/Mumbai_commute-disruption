@@ -88,6 +88,14 @@
   "workbench": {
     "sectionTitle": "प्रवास नियोजक आणि वेळ निवडक",
     "advisoryHubTitle": "बुद्धिमान सूचना केंद्र",
+    "autoRefresh": {
+      "label": "ऑटो-रिफ्रेश",
+      "ariaLabel": "सूचना ऑटो-रिफ्रेश कालावधी",
+      "off": "बंद",
+      "minutes": "{{count}} मि",
+      "nextCheck": "पुढील तपासणी {{time}} मध्ये",
+      "paused": "थांबवले (टॅब लपलेला आहे)"
+    },
     "quickPacks": {
       "sundayMegaBlock": "रविवार मेगा-ब्लॉक चाचणी",
       "morningRush": "सकाळची गर्दीची वेळ",
@@ -114,7 +122,10 @@
       "lightRain": "हलका पाऊस",
       "heavyRain": "मुसळधार पाऊस",
       "waterloggingHub": "{{station}}: पाणी साचणारे केंद्र",
-      "waterloggingHubWithBuffer": "{{station}}: पाणी साचणारे केंद्र (+{{mins}} मि)"
+      "waterloggingHubWithBuffer": "{{station}}: पाणी साचणारे केंद्र (+{{mins}} मि)",
+      "monsoonNudge": "पावसाळा सुरू आहे — मुसळधार पाऊस मोडवर बदलायचे का?",
+      "switchToHeavyAria": "हवामान मोड मुसळधार पावसावर बदला",
+      "dismissNudgeAria": "या सत्रासाठी पावसाळी सूचना बंद करा"
     },
     "advisory": {
       "matched": "तुमच्या प्रवासाशी संबंधित सूचना",
@@ -143,6 +154,21 @@
       "centralFast": "मध्य रेल्वे जलद: धीम्या मार्गावर वळवली",
       "alternateSuggested": "पर्याय सुचवला: {{origin}} पासून बेस्ट बस फीडर",
       "viewSimulator": "व्यत्यय फरक आणि सिम्युलेटर पहा"
+    },
+    "weeklySnapshot": {
+      "ariaLabel": "साप्ताहिक प्रवास सारांश",
+      "title": "साप्ताहिक प्रवास सारांश",
+      "subtitle": "या डिव्हाइसवर मागील 7 दिवस",
+      "streakBadge": "{{days}} दिवस स्ट्रीक",
+      "emptyState": "तुमचा सर्वाधिक वापरलेला मार्ग, गर्दीचा आणि विनागर्दीचा प्रवास व वेळ बदलून वाचवलेली मिनिटे पाहण्यासाठी प्रवास योजना लॉक करा.",
+      "topCorridorLabel": "प्रमुख मार्ग",
+      "plannedTripsLabel": "नियोजित प्रवास",
+      "minutesSavedLabel": "अंदाजे वाचलेली मिनिटे",
+      "minutesSavedValue": "{{mins}} मि",
+      "peakSplitLabel": "गर्दीचा विरुद्ध विनागर्दीचा",
+      "peakSplitValue": "{{peak}} गर्दी · {{offPeak}} विनागर्दी",
+      "localOnlyNote": "फक्त डिव्हाइसवर ऑफलाइन जतन केलेले",
+      "clearHistory": "इतिहास पुसा"
     }
   },
   "planner": {

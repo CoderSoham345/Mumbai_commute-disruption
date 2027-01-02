@@ -88,6 +88,14 @@
   "workbench": {
     "sectionTitle": "यात्रा योजनाकार और समय चयनकर्ता",
     "advisoryHubTitle": "इंटेलिजेंट एडवाइज़री हब",
+    "autoRefresh": {
+      "label": "ऑटो-रिफ्रेश",
+      "ariaLabel": "सूचनाएं ऑटो-रिफ्रेश अंतराल",
+      "off": "बंद",
+      "minutes": "{{count}} मि",
+      "nextCheck": "अगली जांच {{time}} में",
+      "paused": "रुका हुआ (टैब छिपा है)"
+    },
     "quickPacks": {
       "sundayMegaBlock": "रविवार मेगा-ब्लॉक टेस्ट",
       "morningRush": "सुबह की भीड़ का समय",
@@ -114,7 +122,10 @@
       "lightRain": "हल्की बारिश",
       "heavyRain": "भारी बारिश",
       "waterloggingHub": "{{station}}: जलभराव केंद्र",
-      "waterloggingHubWithBuffer": "{{station}}: जलभराव केंद्र (+{{mins}} मि)"
+      "waterloggingHubWithBuffer": "{{station}}: जलभराव केंद्र (+{{mins}} मि)",
+      "monsoonNudge": "मानसून का मौसम सक्रिय है — भारी बारिश मोड पर स्विच करें?",
+      "switchToHeavyAria": "मौसम मोड को भारी बारिश पर बदलें",
+      "dismissNudgeAria": "इस सत्र के लिए मानसून सुझाव बंद करें"
     },
     "advisory": {
       "matched": "आपकी यात्रा से जुड़ी सूचनाएँ",
@@ -143,6 +154,21 @@
       "centralFast": "सेंट्रल लाइन तेज़: धीमी लाइन पर डाइवर्ट",
       "alternateSuggested": "वैकल्पिक सुझाव: {{origin}} से बेस्ट बस फ़ीडर",
       "viewSimulator": "व्यवधान अंतर और सिम्युलेटर देखें"
+    },
+    "weeklySnapshot": {
+      "ariaLabel": "साप्ताहिक यात्रा सारांश",
+      "title": "साप्ताहिक यात्रा सारांश",
+      "subtitle": "इस डिवाइस पर पिछले 7 दिन",
+      "streakBadge": "{{days}} दिन स्ट्रीक",
+      "emptyState": "अपना प्रमुख कॉरिडोर, पीक बनाम ऑफ-पीक विभाजन और प्रस्थान समय बदलने से बचे मिनट देखने के लिए एक यात्रा योजना लॉक करें।",
+      "topCorridorLabel": "प्रमुख कॉरिडोर",
+      "plannedTripsLabel": "नियोजित यात्राएँ",
+      "minutesSavedLabel": "अनुमानित बचे मिनट",
+      "minutesSavedValue": "{{mins}} मि",
+      "peakSplitLabel": "पीक बनाम ऑफ-पीक",
+      "peakSplitValue": "{{peak}} पीक · {{offPeak}} ऑफ-पीक",
+      "localOnlyNote": "केवल डिवाइस पर ऑफ़लाइन सहेजा गया",
+      "clearHistory": "इतिहास मिटाएँ"
     }
   },
   "planner": {

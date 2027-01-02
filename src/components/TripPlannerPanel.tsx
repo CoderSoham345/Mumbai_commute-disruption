@@ -32,6 +32,7 @@ import { copyTextToClipboard } from '../utils/clipboard';
 import { formatCommuteBrief } from '../utils/commuteBrief';
 import { suggestDepartureShift } from '../utils/shiftSuggestion';
 import { TrainMetadataBadges } from './TrainMetadataBadges';
+import { CrowdLevelInfo } from './CrowdLevelInfo';
 import { normalizeClockInput } from '../utils/timeParser';
 import { SmartShiftCard } from './SmartShiftCard';
 import { analyzeTripTransfers } from '../engine/multiLegAnalyzer';
@@ -73,6 +74,7 @@ interface TripPlannerPanelProps {
   requestedStep?: { step: number; nonce: number } | null;
   onStepRequestHandled?: () => void;
   onLockPlan: () => void;
+  onRecordLockedTrip?: (info: { departureTime: string; shiftedMinutes: number; estimatedMinutesSaved: number }) => void;
   weatherMode?: WeatherMode;
 }
 
@@ -95,6 +97,7 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
   requestedStep = null,
   onStepRequestHandled,
   onLockPlan,
+  onRecordLockedTrip,
   weatherMode = 'normal',
 }) => {
   const { t } = useI18n();
@@ -109,6 +112,7 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
   const lastHandledStepNonceRef = useRef<number | null>(null);
   const chooseRideHeadingRef = useRef<HTMLSpanElement | null>(null);
   const pendingShiftRef = useRef<{ time: string; oldSchedules: ScheduleRow[] } | null>(null);
+  const acceptedShiftRef = useRef<{ departureTime: string; shiftedMinutes: number; estimatedMinutesSaved: number } | null>(null);
 
   useEffect(() => {
     setFareView(modeFilter === 'BEST' ? 'best' : 'rail');
@@ -219,6 +223,19 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
 
   const handleShiftDeparture = (departureTime: string) => {
     pendingShiftRef.current = { time: departureTime, oldSchedules: schedules };
+    if (shiftSuggestion) {
+      const crowdBonus =
+        shiftSuggestion.from === 'High' && shiftSuggestion.to === 'Low'
+          ? 10
+          : shiftSuggestion.from !== shiftSuggestion.to
+            ? 5
+            : 0;
+      acceptedShiftRef.current = {
+        departureTime,
+        shiftedMinutes: Math.abs(shiftSuggestion.offsetMinutes),
+        estimatedMinutesSaved: Math.abs(shiftSuggestion.offsetMinutes) + crowdBonus,
+      };
+    }
     setTravelTime(departureTime);
     // The card disappears after a shift, so keep keyboard focus in this step.
     chooseRideHeadingRef.current?.focus();
@@ -227,7 +244,18 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
   const handleLockPlan = () => {
     // Until the shifted train is selected, selectedTrip still holds the old departure.
     const isShiftPending = pendingShiftRef.current?.time === travelTime;
+    const lockedDeparture = selectedTrip && !isShiftPending ? selectedTrip.adjustedDeparture : travelTime;
     if (selectedTrip && !isShiftPending) setTravelTime(selectedTrip.adjustedDeparture);
+    const matchingShift =
+      acceptedShiftRef.current && acceptedShiftRef.current.departureTime === lockedDeparture
+        ? acceptedShiftRef.current
+        : null;
+    acceptedShiftRef.current = null;
+    onRecordLockedTrip?.({
+      departureTime: lockedDeparture,
+      shiftedMinutes: matchingShift?.shiftedMinutes ?? 0,
+      estimatedMinutesSaved: matchingShift?.estimatedMinutesSaved ?? 0,
+    });
     setPlannerStep(3);
     onLockPlan();
   };
@@ -603,11 +631,14 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
                       )}
                       {crowd && (
                         <div className="pt-1">
-                          <span
-                            title={crowd.reason}
-                            className={`inline-block px-2 py-0.5 rounded-full border text-[10px] font-bold ${CROWD_BADGE_CLASSES[crowd.level]}`}
-                          >
-                            {crowd.label}
+                          <span className="inline-flex items-center gap-1.5">
+                            <span
+                              title={crowd.reason}
+                              className={`inline-block px-2 py-0.5 rounded-full border text-[10px] font-bold ${CROWD_BADGE_CLASSES[crowd.level]}`}
+                            >
+                              {crowd.label}
+                            </span>
+                            <CrowdLevelInfo />
                           </span>
                         </div>
                       )}

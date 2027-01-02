@@ -9,6 +9,7 @@ import { formatCount } from '../utils/formatCount';
 import { estimateCrowdComfort, estimateCrowdTrend, inferRailDirection, type CrowdLevel } from '../utils/crowdComfort';
 import { adjustScheduleRow, getDefaultServiceDay, type ServiceDay } from '../utils/serviceDay';
 import { TrainMetadataBadges, getScheduleMetadataTags } from './TrainMetadataBadges';
+import { CrowdLevelInfo } from './CrowdLevelInfo';
 
 const crowdStyle = {
   Low: { y: 13, color: '#4ADE80' },
@@ -286,6 +287,7 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
 
         <div role="group" aria-label="Filter schedules by crowd level" className="flex items-center space-x-2">
           <span className="text-slate-400 font-bold">Crowd:</span>
+          <CrowdLevelInfo />
           {(['All', 'Low', 'Moderate', 'High'] as const).map(c => (
             <button
               key={c}

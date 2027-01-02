@@ -4,7 +4,7 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Train, Settings2, User, Share2, Check } from 'lucide-react';
+import { Train, Settings2, User, Share2, Check, Megaphone } from 'lucide-react';
 import { AnalysisResult, WeatherMode } from '../types/commute';
 import { nextWorkspaceTab } from '../utils/workspaceAccessibility';
 import { COPY_ERROR_MESSAGE, copyTextToClipboard } from '../utils/clipboard';
@@ -22,6 +22,7 @@ interface NavbarProps {
   travelTime: string;
   weatherMode: WeatherMode;
   onOpenSettings: () => void;
+  onOpenDraft: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -33,6 +34,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   travelTime,
   weatherMode,
   onOpenSettings,
+  onOpenDraft,
 }) => {
   const { t } = useI18n();
   const [shareCopied, setShareCopied] = useState(false);
@@ -134,6 +136,16 @@ export const Navbar: React.FC<NavbarProps> = ({
           >
             {shareCopied ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Share2 className="w-3.5 h-3.5" />}
             <span>{shareCopied ? t('navbar.linkCopied') : t('navbar.exportShare')}</span>
+          </button>
+
+          <button
+            onClick={onOpenDraft}
+            aria-label="Draft a live update"
+            className="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs border border-slate-700/80 transition-all flex items-center space-x-1.5"
+            title="Turn a disruption into a ready-to-paste post"
+          >
+            <Megaphone className="w-3.5 h-3.5 text-amber-400" />
+            <span>Draft Update</span>
           </button>
 
           <button

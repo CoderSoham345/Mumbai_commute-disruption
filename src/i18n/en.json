@@ -88,6 +88,14 @@
   "workbench": {
     "sectionTitle": "TRIP PLANNER & TIME SELECTOR",
     "advisoryHubTitle": "Intelligent Advisory Hub",
+    "autoRefresh": {
+      "label": "Auto-Refresh",
+      "ariaLabel": "Auto-refresh advisories interval",
+      "off": "Off",
+      "minutes": "{{count}} min",
+      "nextCheck": "Next check in {{time}}",
+      "paused": "Paused (tab hidden)"
+    },
     "quickPacks": {
       "sundayMegaBlock": "Sunday Mega-Block Test",
       "morningRush": "Morning Rush Peak",
@@ -114,7 +122,10 @@
       "lightRain": "Light Rain",
       "heavyRain": "Heavy Rain",
       "waterloggingHub": "{{station}}: Waterlogging Hub",
-      "waterloggingHubWithBuffer": "{{station}}: Waterlogging Hub (+{{mins}}m)"
+      "waterloggingHubWithBuffer": "{{station}}: Waterlogging Hub (+{{mins}}m)",
+      "monsoonNudge": "Monsoon season active — switch to Heavy Rain mode?",
+      "switchToHeavyAria": "Switch weather mode to Heavy Rain",
+      "dismissNudgeAria": "Dismiss monsoon suggestion for this session"
     },
     "advisory": {
       "matched": "Alerts for your trip",
@@ -143,6 +154,21 @@
       "centralFast": "Central Line Fast: Diverted to Slow",
       "alternateSuggested": "Alternate Suggested: BEST Bus Feeder from {{origin}}",
       "viewSimulator": "View Disruption Diff & Simulator"
+    },
+    "weeklySnapshot": {
+      "ariaLabel": "Weekly Commute Snapshot",
+      "title": "Weekly Commute Snapshot",
+      "subtitle": "Last 7 days on this device",
+      "streakBadge": "{{days}}d streak",
+      "emptyState": "Lock a trip plan to track your top corridor, peak vs. off-peak split, and minutes saved by shifting departures.",
+      "topCorridorLabel": "Top Corridor",
+      "plannedTripsLabel": "Planned Trips",
+      "minutesSavedLabel": "Est. Minutes Saved",
+      "minutesSavedValue": "{{mins}}m",
+      "peakSplitLabel": "Peak vs. Off-Peak",
+      "peakSplitValue": "{{peak}} peak · {{offPeak}} off-peak",
+      "localOnlyNote": "Stored offline on device",
+      "clearHistory": "Clear History"
     }
   },
   "planner": {
