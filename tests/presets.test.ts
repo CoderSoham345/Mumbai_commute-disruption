@@ -5,6 +5,7 @@ import {
   MAX_SAVED_TRIPS,
   loadAllPresets,
   loadSavedTrips,
+  reorderSavedTrips,
   resetSavedTripsWarning,
   saveCustomPreset,
 } from '../src/data/presets';
@@ -86,4 +87,22 @@ test('valid data loads without a warning', () => {
   seed([trip(1)]);
   assert.deepEqual(ids(), ['custom-1']);
   assert.equal(warn.mock.callCount(), 0);
+});
+
+test('reordering saved trips persists and keeps defaults first', () => {
+  seed([trip(1), trip(2), trip(3)]);
+  const all = reorderSavedTrips(['custom-3', 'custom-1', 'custom-2']);
+  assert.deepEqual(ids(), ['custom-3', 'custom-1', 'custom-2']);
+  assert.deepEqual(all.map((t) => t.id), [
+    ...DEFAULT_PRESETS.map((p) => p.id),
+    'custom-3',
+    'custom-1',
+    'custom-2',
+  ]);
+});
+
+test('reordering ignores unknown or duplicate ids and preserves unlisted trips', () => {
+  seed([trip(1), trip(2), trip(3)]);
+  reorderSavedTrips(['custom-2', 'missing', 'custom-2', 'custom-1']);
+  assert.deepEqual(ids(), ['custom-2', 'custom-1', 'custom-3']);
 });

@@ -78,7 +78,10 @@
       "presetPlaceholder": "प्रीसेट नाव...",
       "save": "जतन करा",
       "cancel": "रद्द करा",
-      "deletePresetAria": "प्रीसेट {{label}} हटवा"
+      "deletePresetAria": "प्रीसेट {{label}} हटवा",
+      "moveLeftAria": "{{label}} डावीकडे हलवा",
+      "moveRightAria": "{{label}} उजवीकडे हलवा",
+      "moveAnnouncement": "{{label}} {{total}} पैकी स्थान {{position}} वर हलवले"
     },
     "weather": {
       "title": "पावसाळा / हवामान मोड",
