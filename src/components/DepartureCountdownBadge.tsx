@@ -1,23 +1,37 @@
 import React, { useEffect, useState } from 'react';
 import { Clock } from 'lucide-react';
 import { formatTimeUntilDeparture } from '../utils/departureCountdown.js';
+import { getMumbaiClock } from '../utils/mumbaiTime';
+import { useI18n } from '../i18n/I18nContext';
 
 interface DepartureCountdownBadgeProps {
   departureTime: string;
+  scheduledDate?: string | null;
 }
 
 const TICK_INTERVAL_MS = 30_000;
 
-export const DepartureCountdownBadge: React.FC<DepartureCountdownBadgeProps> = ({ departureTime }) => {
-  const [label, setLabel] = useState<string | null>(() => formatTimeUntilDeparture(departureTime));
+export const DepartureCountdownBadge: React.FC<DepartureCountdownBadgeProps> = ({ departureTime, scheduledDate = null }) => {
+  const { t } = useI18n();
+  const formatLabel = () => {
+    const mumbai = getMumbaiClock(new Date());
+    if (scheduledDate && scheduledDate > mumbai.date) {
+      return t('pastDeparture.countdownTomorrow', { time: departureTime });
+    }
+    // formatTimeUntilDeparture reads only local hours/minutes; this proxy carries
+    // Mumbai's wall-clock minutes independent of the host timezone.
+    const proxy = new Date(2000, 0, 1, Math.floor(mumbai.minutes / 60), mumbai.minutes % 60);
+    return formatTimeUntilDeparture(departureTime, proxy);
+  };
+  const [label, setLabel] = useState<string | null>(formatLabel);
 
   useEffect(() => {
-    setLabel(formatTimeUntilDeparture(departureTime));
+    setLabel(formatLabel());
     const id = window.setInterval(() => {
-      setLabel(formatTimeUntilDeparture(departureTime));
+      setLabel(formatLabel());
     }, TICK_INTERVAL_MS);
     return () => window.clearInterval(id);
-  }, [departureTime]);
+  }, [departureTime, scheduledDate, t]);
 
   if (!label) return null;
 

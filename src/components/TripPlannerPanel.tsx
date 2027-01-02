@@ -42,6 +42,8 @@ import { getRouteTransferTips } from '../utils/transferTips';
 import { countIntermediateStops } from '../utils/stopCount';
 import { estimateFares } from '../utils/fareEstimator';
 import { buildCandidateDepartures } from '../utils/candidateDepartures';
+import { currentMumbaiClock, mumbaiDateOffset } from '../utils/mumbaiTime';
+import { PastDeparturePill } from './PastDeparturePill';
 
 const CROWD_BADGE_CLASSES: Record<CrowdLevel, string> = {
   Low: 'bg-emerald-950/60 text-emerald-300 border-emerald-800',
@@ -70,6 +72,8 @@ interface TripPlannerPanelProps {
   onLockPlan: () => void;
   onRecordLockedTrip?: (info: { departureTime: string; shiftedMinutes: number; estimatedMinutesSaved: number }) => void;
   weatherMode?: WeatherMode;
+  scheduledDate?: string | null;
+  onScheduledDateChange?: (date: string | null) => void;
 }
 
 export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
@@ -93,9 +97,17 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
   onLockPlan,
   onRecordLockedTrip,
   weatherMode = 'normal',
+  scheduledDate: scheduledDateProp,
+  onScheduledDateChange,
 }) => {
   const { t } = useI18n();
   const [plannerStep, setPlannerStep] = useState<number>(1);
+  const [localScheduledDate, setLocalScheduledDate] = useState<string | null>(null);
+  const scheduledDate = scheduledDateProp !== undefined ? scheduledDateProp : localScheduledDate;
+  const updateScheduledDate = (date: string | null) => {
+    if (scheduledDateProp === undefined) setLocalScheduledDate(date);
+    onScheduledDateChange?.(date);
+  };
   const [stationValidationError, setStationValidationError] = useState<boolean>(false);
   const [copiedTripId, setCopiedTripId] = useState<string | null>(null);
   const [copyErrorTripId, setCopyErrorTripId] = useState<string | null>(null);
@@ -111,6 +123,12 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
   useEffect(() => {
     setFareView(modeFilter === 'BEST' ? 'best' : 'rail');
   }, [modeFilter]);
+
+  const handleShiftToTomorrow = () => updateScheduledDate(mumbaiDateOffset(new Date(), 1));
+  const handleResetToNow = () => {
+    updateScheduledDate(null);
+    setTravelTime(currentMumbaiClock(new Date()));
+  };
 
   useEffect(() => {
     if (!requestedStep || requestedStep.nonce === lastHandledStepNonceRef.current) return;
@@ -525,6 +543,13 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
               </p>
             )}
 
+            <PastDeparturePill
+              departureTime={travelTime}
+              scheduledDate={scheduledDate}
+              onShiftToTomorrow={handleShiftToTomorrow}
+              onResetToNow={handleResetToNow}
+            />
+
             <button
               type="submit"
               form="trip-planner-form"
@@ -681,6 +706,13 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
 
             <p className="text-[10px] text-slate-400 leading-relaxed">{t('planner.step2.crowdDisclaimer')}</p>
 
+            <PastDeparturePill
+              departureTime={travelTime}
+              scheduledDate={scheduledDate}
+              onShiftToTomorrow={handleShiftToTomorrow}
+              onResetToNow={handleResetToNow}
+            />
+
             <button
               onClick={handleLockPlan}
               disabled={candidateDepartures.kind === 'filtered-out'}
@@ -704,7 +736,15 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
               <p className="text-xs text-slate-300 max-w-md mx-auto mt-1">
                 {t('planner.step3.lockedDescriptionPrefix')}<strong className="text-white">{origin} → {destination} {t('planner.step3.atTime')} {travelTime}</strong>{t('planner.step3.lockedDescriptionSuffix')}
               </p>
-              <div className="flex justify-center mt-2"><DepartureCountdownBadge departureTime={travelTime} /></div>
+              <div className="flex justify-center mt-2"><DepartureCountdownBadge departureTime={travelTime} scheduledDate={scheduledDate} /></div>
+              <div className="mt-2 flex justify-center">
+                <PastDeparturePill
+                  departureTime={travelTime}
+                  scheduledDate={scheduledDate}
+                  onShiftToTomorrow={handleShiftToTomorrow}
+                  onResetToNow={handleResetToNow}
+                />
+              </div>
             </div>
             {transferPlan?.transferDetails.length ? (
               <section

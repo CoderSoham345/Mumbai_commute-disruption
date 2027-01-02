@@ -5,6 +5,13 @@
     "weather": "हवामान मोड बदला",
     "close": "शॉर्टकट बंद करा"
   },
+  "pastDeparture": {
+    "message": "{{time}} आज मुंबई (IST) मध्ये आधीच पार झाली आहे.",
+    "shiftToTomorrow": "उद्यावर हलवा",
+    "resetToNow": "आत्तावर रीसेट करा",
+    "scheduledTomorrow": "उद्या ({{date}}) {{time}} IST वाजता नियोजित.",
+    "countdownTomorrow": "उद्या {{time}} IST वाजता निघणार"
+  },
   "app": {
     "loadingView": "दृश्य लोड होत आहे…",
     "copyDebugState": "डीबग स्थिती कॉपी करा",

@@ -5,6 +5,13 @@
     "weather": "मौसम मोड बदलें",
     "close": "शॉर्टकट बंद करें"
   },
+  "pastDeparture": {
+    "message": "{{time}} आज मुंबई (IST) में पहले ही बीत चुका है।",
+    "shiftToTomorrow": "कल पर शिफ़्ट करें",
+    "resetToNow": "अभी पर रीसेट करें",
+    "scheduledTomorrow": "कल ({{date}}) {{time}} IST पर निर्धारित।",
+    "countdownTomorrow": "कल {{time}} IST पर प्रस्थान"
+  },
   "app": {
     "loadingView": "दृश्य लोड हो रहा है…",
     "copyDebugState": "डीबग स्थिति कॉपी करें",
