@@ -70,7 +70,6 @@ interface OverviewWorkbenchProps {
   monsoonNudgeDismissed?: boolean;
   onDismissMonsoonNudge?: () => void;
   currentDate?: Date;
-
   commuteHistory?: readonly LockedTripEntry[];
   onClearCommuteHistory?: () => void;
   onRecordLockedTrip?: (info: { departureTime: string; shiftedMinutes: number; estimatedMinutesSaved: number }) => void;
@@ -108,7 +107,6 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
   monsoonNudgeDismissed,
   onDismissMonsoonNudge,
   currentDate,
-
   commuteHistory = [],
   onClearCommuteHistory = () => {},
   onRecordLockedTrip,
