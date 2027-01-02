@@ -50,8 +50,13 @@ export function computeAdvisoryHash(rawText: string, corridor: string, timeWindo
   return crypto.createHash('sha256').update(canonical).digest('hex');
 }
 
+const FEED_KEYWORDS = /block|delay|divert|cancel|suspend|waterlog|local|train|best|late|ब्लॉक|रद्द|निरस्त|वळव|डायवर्ट|जलभराव|जलजमाव|पानी\s*(?:भर|जम)|पाणी\s*(?:साच|तुंब)|उशिर|उशीर|विलंब|विलम्ब|देरी/i;
+
 function inferCorridor(text: string): NormalizedDisruption['corridor'] {
   const t = text.toLowerCase();
+  if (/ट्रान्स[\s-]*हार्बर|ट्रांस[\s-]*हार्बर/.test(t)) return 'Trans-Harbour';
+  if (t.includes('हार्बर')) return 'Harbour';
+  if (/पश्चिम\s*(?:रेल|मार्ग|लाईन|लाइन)/.test(t)) return 'Western';
   if (t.includes('trans-harbour') || t.includes('thane-vashi') || t.includes('airoli')) return 'Trans-Harbour';
   if (t.includes('harbour') || t.includes('panvel') || t.includes('vashi') || t.includes('vadala')) return 'Harbour';
   if (t.includes('western') || t.includes('churchgate') || t.includes('virar') || t.includes('borivali')) return 'Western';
@@ -79,16 +84,26 @@ function inferTrackType(text: string): NormalizedDisruption['trackType'] {
 
 function inferSeverity(text: string): NormalizedDisruption['severity'] {
   const t = text.toLowerCase();
-  if (t.includes('suspended') || t.includes('mega block') || t.includes('mega-block') || t.includes('waterlogging')) {
+  if (/suspended|mega[\s-]?block|waterlog|ब्लॉक|रद्द|निरस्त|जलभराव|जलजमाव|पानी\s*(?:भर|जम)|पाणी\s*(?:साच|तुंब)/.test(t)) {
     return 'HIGH';
   }
-  if (t.includes('diverted') || t.includes('delay') || t.includes('late')) {
+  if (/diverted|delay|late|वळव|डायवर्ट|उशिर|उशीर|विलंब|विलम्ब|देरी/.test(t)) {
     return 'MEDIUM';
   }
   return 'LOW';
 }
 
-function extractTimeWindow(text: string): string {
+function extractTimeWindow(raw: string): string {
+  const text = raw.replace(/[०-९]/g, d => String(d.charCodeAt(0) - 0x966));
+  const period = '(?:सकाळी|सुबह|दुपारी|दोपहर|संध्याकाळी|सायंकाळी|शाम|रात्री|रात)';
+  const local = text.match(new RegExp(`${period}\\s*(\\d{1,2})[:.](\\d{2}).{0,15}?(?:ते|से)\\s*${period}\\s*(\\d{1,2})[:.](\\d{2})`));
+  if (local) {
+    const all = [...local[0].matchAll(new RegExp(`(${period})\\s*(\\d{1,2})[:.](\\d{2})`, 'g'))];
+    return all.map(([, p, h, m]) => {
+      const pm = /रात/.test(p) ? Number(h) >= 6 && Number(h) < 12 : !/सकाळी|सुबह/.test(p);
+      return `${h.padStart(2, '0')}:${m} ${pm ? 'PM' : 'AM'}`;
+    }).join(' - ');
+  }
   const match = text.match(/(\d{1,2}[:.]\d{2}\s*(?:AM|PM|hrs)?\s*(?:-|to)\s*\d{1,2}[:.]\d{2}\s*(?:AM|PM|hrs)?)/i);
   return match ? match[1].replace(/\s+/g, ' ').trim() : '06:00 AM - 11:59 PM';
 }
@@ -215,6 +230,36 @@ export async function fetchUpstreamFeed(
     } catch (err) {
       if (isAbortError(err) || attempt === maxRetries) {
         throw err;
+ feat/multilingual-advisory-keywords
+      }
+      lastError = err;
+      if (response && !RETRYABLE_STATUSES.has(response.status)) {
+        throw err;
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+
+    const delayMs = getRetryDelayMs(response, attempt, baseDelayMs, maxDelayMs);
+    if (delayMs === null) {
+      throw lastError ?? new Error('Feed retry budget exceeded');
+    }
+    if (delayMs > 0) {
+      await sleepImpl(delayMs);
+    }
+  }
+
+  // Parse RSS <title>/<description> items or JSON array payloads
+  const items: NormalizedDisruption[] = [];
+  if (body.trim().startsWith('{') || body.trim().startsWith('[')) {
+    const parsed = JSON.parse(body);
+    const list = Array.isArray(parsed) ? parsed : parsed.items || parsed.alerts || [];
+    for (const entry of list) {
+      const text = typeof entry === 'string' ? entry : entry.summary || entry.title || entry.text;
+      if (text && FEED_KEYWORDS.test(text)) {
+        items.push(normalizeRawAdvisory(text, url));
+      }
+
       }
       lastError = err;
       if (response && !RETRYABLE_STATUSES.has(response.status)) {
@@ -249,12 +294,17 @@ export async function fetchUpstreamFeed(
         }
         items.push(report);
       }
+ main
     }
   } else {
     const titleMatches = [...body.matchAll(/<title><!\[CDATA\[(.*?)\]\]><\/title>|<title>(.*?)<\/title>/gi)];
     for (const m of titleMatches.slice(1, 15)) {
       const text = (m[1] || m[2] || '').trim();
+ feat/multilingual-advisory-keywords
+      if (text && FEED_KEYWORDS.test(text)) {
+
       if (text && /block|delay|divert|waterlog|local|train|best|late/i.test(text)) {
+ main
         items.push(normalizeRawAdvisory(text, url));
       }
     }

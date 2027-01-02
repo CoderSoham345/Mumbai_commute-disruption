@@ -78,7 +78,10 @@
       "presetPlaceholder": "प्रीसेट नाव...",
       "save": "जतन करा",
       "cancel": "रद्द करा",
-      "deletePresetAria": "प्रीसेट {{label}} हटवा"
+      "deletePresetAria": "प्रीसेट {{label}} हटवा",
+      "moveLeftAria": "{{label}} डावीकडे हलवा",
+      "moveRightAria": "{{label}} उजवीकडे हलवा",
+      "moveAnnouncement": "{{label}} {{total}} पैकी स्थान {{position}} वर हलवले"
     },
     "weather": {
       "title": "पावसाळा / हवामान मोड",
@@ -178,6 +181,7 @@
     "actions": {
       "nextChooseRide": "पुढे: तुमचा प्रवास निवडा",
       "backToStep1": "← कुठे आणि केव्हा वर परत जा",
+      "resetFilters": "फिल्टर रीसेट करा",
       "selectRoute": "मार्ग निवडा",
       "selected": "निवडले",
       "copySummary": "सारांश कॉपी करा",
@@ -195,7 +199,15 @@
       "departureLabel": "निघण्याची वेळ:",
       "durationLabel": "कालावधी:",
       "mins": "{{mins}} मिनिटे",
+ feat/245-fast-slow-stop-count
+      "stopsLabel": "मध्यवर्ती थांबे:",
+      "stopsCount": "{{count}} थांबे",
       "crowdDisclaimer": "गर्दीची पातळी ही पीक तास, दिशा आणि सेवा प्रकारावर आधारित अंदाजित माहिती आहे — थेट गर्दीचा डेटा नाही."
+
+      "crowdDisclaimer": "गर्दीची पातळी ही पीक तास, दिशा आणि सेवा प्रकारावर आधारित अंदाजित माहिती आहे — थेट गर्दीचा डेटा नाही.",
+      "emptyTitle": "या फिल्टरशी जुळणारी एकही राइड नाही",
+      "emptyBody": "सध्याचा मोड फिल्टर या प्रवासाच्या सर्व सुटण्याच्या वेळा लपवत आहे. ट्रेन आणि बस पुन्हा पाहण्यासाठी तो रीसेट करा."
+ main
     },
     "step3": {
       "lockedTitle": "प्रवास योजना यशस्वीरित्या लॉक केली!",
@@ -244,6 +256,27 @@
       "toSrOnly": "ते",
       "button": "वेळ बदला",
       "buttonAria": "निघण्याची वेळ {{departure}} वर बदला"
+    },
+    "fare": {
+      "title": "अंदाजे भाडे",
+      "distanceUnknown": "अंतर उपलब्ध नाही",
+      "distanceApprox": "~{{km}} किमी",
+      "compare": "तुलना:",
+      "railOnly": "फक्त रेल",
+      "bestFeeder": "BEST फीडर",
+      "railSingle": "उपनगरी रेल्वे (एकेरी)",
+      "secondClass": "द्वितीय श्रेणी",
+      "firstClass": "प्रथम श्रेणी",
+      "acLocal": "एसी लोकल",
+      "returnLabel": "परतीचा (2x एकेरी)",
+      "monthlyPass": "मासिक पास",
+      "monthlySecond": "मासिक (द्वितीय)",
+      "monthlyFirst": "मासिक (प्रथम)",
+      "bestSingle": "BEST फीडर / बस (एकेरी)",
+      "nonAcBus": "नॉन-एसी बस",
+      "acBusTypical": "एसी बस (सामान्य)",
+      "bestNote": "फीडर भाडे मार्ग आणि अंतर स्लॅबनुसार बदलते.",
+      "indicativeNote": "फक्त सूचक अंदाज — प्रत्यक्ष भाडे मार्ग, अंतर स्लॅब आणि ऑपरेटर अपडेटनुसार बदलू शकते."
     }
   }
 }
