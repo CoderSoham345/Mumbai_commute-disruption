@@ -88,6 +88,7 @@ function AppShell() {
   useRouteQuerySync(origin, destination, travelTime, weatherMode);
   useDocumentMeta(origin, destination, travelTime);
   const [manualRun, setManualRun] = useState(0);
+  const [autoRefreshRun, setAutoRefreshRun] = useState(0);
   const [resultsFocusTrigger, setResultsFocusTrigger] = useState(0);
   const [bufferMinutes, setBufferMinutes] = useState<number>(30);
   const [modeFilter, setModeFilter] = useState<CommuteModeFilter>('All');
@@ -233,7 +234,7 @@ function AppShell() {
       cancel();
       controller.abort();
     };
-  }, [origin, destination, travelTime, modeFilter, bufferMinutes, rawAdvisoriesText, weatherMode, manualRun]);
+  }, [origin, destination, travelTime, modeFilter, bufferMinutes, rawAdvisoriesText, weatherMode, manualRun, autoRefreshRun]);
 
   const handleTestConnection = async () => {
     setConnectionStatus('checking');
@@ -439,6 +440,7 @@ function AppShell() {
               analysisResult={analysisResult}
               isLoading={isLoading}
               onAnalyze={() => setManualRun(run => run + 1)}
+              onAutoRefresh={() => setAutoRefreshRun(run => run + 1)}
               resultsFocusTrigger={resultsFocusTrigger}
               weatherMode={weatherMode}
               setWeatherMode={setWeatherMode}

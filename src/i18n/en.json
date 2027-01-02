@@ -67,6 +67,14 @@
   "workbench": {
     "sectionTitle": "TRIP PLANNER & TIME SELECTOR",
     "advisoryHubTitle": "Intelligent Advisory Hub",
+    "autoRefresh": {
+      "label": "Auto-Refresh",
+      "ariaLabel": "Auto-refresh advisories interval",
+      "off": "Off",
+      "minutes": "{{count}} min",
+      "nextCheck": "Next check in {{time}}",
+      "paused": "Paused (tab hidden)"
+    },
     "quickPacks": {
       "sundayMegaBlock": "Sunday Mega-Block Test",
       "morningRush": "Morning Rush Peak",
