@@ -52,6 +52,30 @@ export interface BestBusRoute {
   diversion?: BestRouteDiversion;
 }
 
+export interface FeederConnector {
+  id: string;
+  /** Rail station where the commuter switches to the BEST feeder bus. */
+  station: string;
+  /** Nearby connector stop served by the feeder bus. */
+  stopName: string;
+  /** Optional illustrative BEST route number. */
+  routeNo?: string;
+  /** Estimated in-bus travel time in minutes (placeholder — confirm with maintainer). */
+  rideMinutes: number;
+  /** Estimated wait / boarding buffer in minutes (placeholder — confirm with maintainer). */
+  bufferMinutes: number;
+}
+
+export interface FeederLeg {
+  connectorId: string;
+  station: string;
+  stopName: string;
+  routeNo?: string;
+  rideMinutes: number;
+  bufferMinutes: number;
+  totalMinutes: number;
+}
+
 /** How one BEST feeder route fits the commuter's selected trip. */
 export interface FeederAssessment {
   routeNo: string;
@@ -227,6 +251,8 @@ verdict: VerdictLevel;
   reroutes: RerouteComparison[];
   /** Per-feeder service type / status for the selected trip (absent from backend responses). */
   feederRoutes?: FeederAssessment[];
+  /** Optional last-mile BEST feeder leg appended to the rail-only baseline result. */
+  feederLeg?: FeederLeg;
   statusPingMessage: {
     casual: string;
     formal: string;

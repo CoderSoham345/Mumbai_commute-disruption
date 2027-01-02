@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { formatFeederLegLine } from '../engine/feederLeg';
+import type { FeederLeg } from '../types/commute';
 import { normalizeClockInput } from './timeParser';
 
 export interface IcsExportInput {
@@ -15,6 +17,10 @@ export interface IcsExportInput {
     arrivalTime?: string;
   };
   disruptionReason?: string;
+  /** Optional last-mile BEST feeder leg appended to description and event end time. */
+  feederLeg?: FeederLeg | null;
+  /** Set true when `recommendedWindow.arrivalTime` already includes `feederLeg.totalMinutes`. */
+  feederIncludedInArrival?: boolean;
   eventDate: Date;
 }
 
@@ -84,6 +90,10 @@ export function createDepartureReminderIcs(input: IcsExportInput): string {
     }
   }
 
+  if (input.feederLeg && !input.feederIncludedInArrival) {
+    durationMinutes += Math.max(0, Math.round(input.feederLeg.totalMinutes));
+  }
+
   const local = new Date(input.eventDate.getTime() + IST_OFFSET_MS);
   const start = new Date(
     Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate(), 0, startMinutes) - IST_OFFSET_MS,
@@ -95,11 +105,15 @@ export function createDepartureReminderIcs(input: IcsExportInput): string {
 
   const stamp = input.eventDate.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
   const uid = `${start.getTime()}-${encodeURIComponent(`${input.origin}-${input.destination}`)}@mumbai-commute.local`;
-  const description = [
+  const descriptionLines = [
     `Recommended window: ${input.recommendedWindow.label} (${input.recommendedWindow.departureTime})`,
     `Selected departure: ${input.departureTime}`,
     `Disruption: ${input.disruptionReason || 'No relevant disruption found for this trip.'}`,
-  ].join('\n');
+  ];
+  if (input.feederLeg) {
+    descriptionLines.push(formatFeederLegLine(input.feederLeg));
+  }
+  const description = descriptionLines.join('\n');
 
   return [
     'BEGIN:VCALENDAR',
@@ -144,6 +158,10 @@ export interface IcsTripEvent {
   transferBufferMins?: number; // Additional transfer time not already included in arrivalTime
   summary?: string;
   description?: string;
+  /** Optional last-mile BEST feeder leg appended to description and event end time. */
+  feederLeg?: FeederLeg | null;
+  /** Set true when `arrivalTime` already includes `feederLeg.totalMinutes`. */
+  feederIncludedInArrival?: boolean;
 }
 
 function requireTripClockMinutes(raw: string): number {
@@ -172,10 +190,14 @@ export function generateIcsContent(event: IcsTripEvent, now = new Date()): strin
   if (!Number.isSafeInteger(transferBuffer) || transferBuffer < 0) {
     throw new RangeError('Transfer buffer must be a non-negative whole number of minutes');
   }
+  const feederMinutes =
+    event.feederLeg && !event.feederIncludedInArrival
+      ? Math.max(0, Math.round(event.feederLeg.totalMinutes))
+      : 0;
 
   const start = new Date(midnight.getTime() + dep * 60_000);
   // Preserve the existing next-day convention for an arrival at or before departure.
-  const endMinutes = arr + (arr <= dep ? 1440 : 0) + transferBuffer;
+  const endMinutes = arr + (arr <= dep ? 1440 : 0) + transferBuffer + feederMinutes;
   const end = new Date(midnight.getTime() + endMinutes * 60_000);
   if (!Number.isFinite(end.getTime()) || end.getUTCFullYear() > 9999) {
     throw new RangeError('Transfer buffer or arrival exceeds the supported calendar date range');
@@ -186,7 +208,10 @@ export function generateIcsContent(event: IcsTripEvent, now = new Date()): strin
   const dtEnd = formatDate(end);
 
   const summary = event.summary || `Commute: ${event.origin} to ${event.destination}`;
-  const description = event.description || `AURA Mumbai Commute Intelligence Trip Planner. Origin: ${event.origin}, Destination: ${event.destination}. Departure: ${event.departureTime}, Arrival: ${event.arrivalTime}.`;
+  const baseDescription = event.description || `AURA Mumbai Commute Intelligence Trip Planner. Origin: ${event.origin}, Destination: ${event.destination}. Departure: ${event.departureTime}, Arrival: ${event.arrivalTime}.`;
+  const description = event.feederLeg
+    ? `${baseDescription}\n${formatFeederLegLine(event.feederLeg)}`
+    : baseDescription;
 
   return [
     'BEGIN:VCALENDAR',
@@ -218,7 +243,7 @@ export function generateIcsContent(event: IcsTripEvent, now = new Date()): strin
     'ACTION:DISPLAY',
     'END:VALARM',
     'END:VEVENT',
-    'END:VCALENDAR'
+    'END:VCALENDAR',
   ].join('\r\n');
 }
 

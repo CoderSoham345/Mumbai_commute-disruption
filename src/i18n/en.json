@@ -253,6 +253,16 @@
         }
       }
     },
+    "feeder": {
+      "toggleLabel": "Include BEST Feeder Leg",
+      "toggleHint": "Add a short last-mile BEST bus ride + wait buffer to your door-to-door itinerary. Disable to restore rail-only timings.",
+      "connectorLabel": "Nearby Connector Stop",
+      "breakdown": "Feeder estimate: {{ride}} min ride + {{buffer}} min buffer = +{{total}} min (placeholder — confirm timings)",
+      "doorToDoorLabel": "Door-to-door:",
+      "summaryTitle": "BEST Feeder Leg Included",
+      "overallEtaWithFeeder": "Overall journey ETA (ride + transfers + BEST feeder)",
+      "doorToDoorEta": "Door-to-door ETA: {{mins}} mins · arrival approx. {{arrival}}"
+    },
     "smartShift": {
       "ariaLabel": "Smart Shift Suggestion",
       "earlier": "-{{mins}} min earlier",

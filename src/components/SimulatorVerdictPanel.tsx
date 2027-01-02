@@ -44,8 +44,10 @@ export const ShareCalendarExport: React.FC<ShareCalendarExportProps> = ({ analys
   const reminderTimer = useRef<number | null>(null);
   const reminderRequest = useRef(0);
   const recommended = analysisResult.timeShifts.find(option => option.isBestWindow) ?? selectedTimeShift ?? analysisResult.timeShifts[0] ?? { label: 'Selected departure', departureTime };
+  const recommendedArrival = 'arrivalTime' in recommended && recommended.arrivalTime ? recommended.arrivalTime : undefined;
   const calendarTrip = selectedTimeShift ?? analysisResult.timeShifts.find(option => option.isBestWindow) ?? analysisResult.timeShifts[0];
   const disruptionReason = analysisResult.matchedAlerts[0]?.rawText ?? analysisResult.explanation;
+  const activeFeederLeg = analysisResult.feederLeg;
   const shareInput = {
     origin,
     destination,
@@ -53,9 +55,10 @@ export const ShareCalendarExport: React.FC<ShareCalendarExportProps> = ({ analys
     recommendedWindow: {
       label: recommended.label,
       departureTime: recommended.departureTime,
-      ...('arrivalTime' in recommended && recommended.arrivalTime ? { arrivalTime: recommended.arrivalTime } : {}),
+      ...(recommendedArrival ? { arrivalTime: recommendedArrival } : {}),
     },
     disruptionReason,
+    ...(activeFeederLeg ? { feederLeg: activeFeederLeg, feederIncludedInArrival: Boolean(recommendedArrival) } : {}),
   };
   const shareMessage = `${formatWhatsAppSummary(shareInput)}\n\nOpen this commute: ${buildRouteShareUrl(origin, destination, shareInput.departureTime)}`;
 
@@ -81,7 +84,10 @@ export const ShareCalendarExport: React.FC<ShareCalendarExportProps> = ({ analys
         departureTime: calendarTrip.departureTime,
         arrivalTime: calendarTrip.arrivalTime,
         summary: `Commute: ${origin} to ${destination}`,
-        description: `AURA Mumbai Commute Intelligence. Departure: ${calendarTrip.departureTime}. Arrival: ${calendarTrip.arrivalTime}.`
+        description: `AURA Mumbai Commute Intelligence. Departure: ${calendarTrip.departureTime}. Arrival: ${calendarTrip.arrivalTime}.`,
+        ...(activeFeederLeg
+          ? { feederLeg: activeFeederLeg, feederIncludedInArrival: Boolean(calendarTrip.arrivalTime) }
+          : {}),
       });
     } catch {
       setCalendarError('Unable to export the trip. Please select a valid commute plan.');

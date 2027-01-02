@@ -20,7 +20,8 @@ import {
 } from 'lucide-react';
 import { SUNDAY_MEGA_BLOCK_PACK, WEEKDAY_PEAK_PACK } from '../services/commuteAnalyzer';
 import { loadAllPresets, saveCustomPreset, deleteCustomPreset, reorderSavedTrips, type CommutePreset } from '../data/presets';
-import { AnalysisResult, CommuteModeFilter, ScheduleRow, WeatherMode } from '../types/commute';
+import { AnalysisResult, CommuteModeFilter, FeederLeg, ScheduleRow, WeatherMode } from '../types/commute';
+import { formatFeederLegLine } from '../engine/feederLeg';
 import { getWaterloggingHubInfo } from '../services/waterloggingRisk';
 import { shouldShowMonsoonNudge } from '../utils/monsoonNudge';
 import { TripPlannerPanel } from './TripPlannerPanel';
@@ -62,6 +63,11 @@ interface OverviewWorkbenchProps {
   onJumpView: (viewId: number) => void;
   selectedTrip: ScheduleRow | null;
   onSelectTrip: (trip: ScheduleRow) => void;
+  includeFeederLeg?: boolean;
+  onToggleFeederLeg?: (enabled: boolean) => void;
+  feederConnectorId?: string;
+  onChangeFeederConnectorId?: (connectorId: string) => void;
+  feederLeg?: FeederLeg | null;
   requestedStep?: { step: number; nonce: number } | null;
   onStepRequestHandled?: () => void;
   weatherMode: WeatherMode;
@@ -99,6 +105,11 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
   onJumpView,
   selectedTrip,
   onSelectTrip,
+  includeFeederLeg = false,
+  onToggleFeederLeg,
+  feederConnectorId = '',
+  onChangeFeederConnectorId,
+  feederLeg = null,
   requestedStep = null,
   onStepRequestHandled,
   weatherMode,
@@ -423,6 +434,11 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
           schedules={analysisResult?.schedules || []}
           selectedTrip={selectedTrip}
           onSelectTrip={onSelectTrip}
+          includeFeederLeg={includeFeederLeg}
+          onToggleFeederLeg={onToggleFeederLeg}
+          feederConnectorId={feederConnectorId}
+          onChangeFeederConnectorId={onChangeFeederConnectorId}
+          feederLeg={feederLeg}
           requestedStep={requestedStep}
           onStepRequestHandled={onStepRequestHandled}
           weatherMode={weatherMode}
@@ -707,6 +723,9 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
               <p>{t('workbench.impact.centralSlow', { delay: analysisResult.estimatedDelay })}</p>
               <p>{t('workbench.impact.centralFast')}</p>
               <p className="text-indigo-300 font-semibold">{t('workbench.impact.alternateSuggested', { origin })}</p>
+              {analysisResult.feederLeg && (
+                <p className="text-amber-300 font-semibold">{formatFeederLegLine(analysisResult.feederLeg)}</p>
+              )}
             </div>
 
             <button

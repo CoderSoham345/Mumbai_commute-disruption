@@ -1,6 +1,7 @@
-import type { AnalysisResult, AnalyzeApiError, ScheduleRow, CommuteModeFilter, SeverityType, CorridorType, StationAccessAdvisory, BestBusRoute, FeederAssessment, TrackType, DirectionType, WeatherMode } from '../types/commute';
+import type { AnalysisResult, AnalyzeApiError, ScheduleRow, CommuteModeFilter, SeverityType, CorridorType, StationAccessAdvisory, BestBusRoute, FeederAssessment, FeederLeg, TrackType, DirectionType, WeatherMode } from '../types/commute';
 import { splitAdvisories } from '../utils/advisoryTimeline';
 import { formatCount } from '../utils/formatCount';
+import { formatFeederLegLine } from '../engine/feederLeg';
 import { inferTripRoutePath } from '../engine/multiLegAnalyzer';
 import { getStepFreeAccessGuidance } from '../data/stepFreeAccess';
 import { assessWaterloggingRisk, monsoonDelayMins, normalizeWeatherMode, type WaterloggingAssessment } from './waterloggingRisk';
@@ -581,8 +582,12 @@ export interface ShareSummaryInput {
   origin: string;
   destination: string;
   departureTime: string;
-  recommendedWindow: { label: string; departureTime: string };
+  recommendedWindow: { label: string; departureTime: string; arrivalTime?: string };
   disruptionReason?: string;
+  /** Optional last-mile BEST feeder leg to include in summary and .ics export. */
+  feederLeg?: FeederLeg | null;
+  /** Set true when `recommendedWindow.arrivalTime` already includes `feederLeg.totalMinutes`. */
+  feederIncludedInArrival?: boolean;
 }
 
 export function formatWhatsAppSummary(input: ShareSummaryInput): string {
@@ -590,12 +595,19 @@ export function formatWhatsAppSummary(input: ShareSummaryInput): string {
     .replace(/\s+/g, ' ').trim();
   const characters = Array.from(text);
   const reason = characters.length > 180 ? `${characters.slice(0, 179).join('').trimEnd()}…` : text;
-  return [
+  const lines = [
     `🚆 Commute alert: ${input.origin} → ${input.destination}`,
     `🕒 Selected departure: ${input.departureTime}`,
     `✅ Recommended window: ${input.recommendedWindow.label} (${input.recommendedWindow.departureTime})`,
     `⚠️ Disruption: ${reason}`,
-  ].join('\n');
+  ];
+  if (input.feederLeg) {
+    lines.push(`🚌 ${formatFeederLegLine(input.feederLeg)}`);
+    if (input.recommendedWindow.arrivalTime) {
+      lines.push(`🏁 Total ETA: ${input.recommendedWindow.arrivalTime}`);
+    }
+  }
+  return lines.join('\n');
 }
 
 const escapeIcsText = (value: string) => value.replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;');
@@ -618,17 +630,31 @@ const icsLocalDateTime = (date: Date) => new Date(date.getTime() + IST_OFFSET_MS
 export function createDepartureReminderIcs(input: ShareSummaryInput & { eventDate: Date }): string {
   const minutes = parseClock(input.recommendedWindow.departureTime);
   if (minutes === null) throw new Error('Recommended departure must use a valid 12-hour or 24-hour clock');
+  let durationMinutes = 15;
+  if (input.recommendedWindow.arrivalTime !== undefined && input.recommendedWindow.arrivalTime.trim() !== '') {
+    const endMinutes = parseClock(input.recommendedWindow.arrivalTime);
+    if (endMinutes === null) throw new Error('Recommended arrival must use a valid 12-hour or 24-hour clock');
+    if (endMinutes > minutes) durationMinutes = endMinutes - minutes;
+    else if (endMinutes < minutes) durationMinutes = 1440 - minutes + endMinutes;
+  }
+  if (input.feederLeg && !input.feederIncludedInArrival) {
+    durationMinutes += Math.max(0, Math.round(input.feederLeg.totalMinutes));
+  }
   const local = new Date(input.eventDate.getTime() + IST_OFFSET_MS);
   const start = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate(), 0, minutes) - IST_OFFSET_MS);
   if (start.getTime() <= input.eventDate.getTime()) start.setUTCDate(start.getUTCDate() + 1);
-  const end = new Date(start.getTime() + 15 * 60_000);
+  const end = new Date(start.getTime() + durationMinutes * 60_000);
   const stamp = input.eventDate.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
   const uid = `${start.getTime()}-${encodeURIComponent(`${input.origin}-${input.destination}`)}@mumbai-commute.local`;
-  const description = [
+  const descriptionLines = [
     `Recommended window: ${input.recommendedWindow.label} (${input.recommendedWindow.departureTime})`,
     `Selected departure: ${input.departureTime}`,
     `Disruption: ${input.disruptionReason || 'No relevant disruption found for this trip.'}`,
-  ].join('\n');
+  ];
+  if (input.feederLeg) {
+    descriptionLines.push(formatFeederLegLine(input.feederLeg));
+  }
+  const description = descriptionLines.join('\n');
   return [
     'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Mumbai Commute Disruption//Departure Reminder//EN', 'CALSCALE:GREGORIAN',
     'BEGIN:VTIMEZONE', 'TZID:Asia/Kolkata', 'BEGIN:STANDARD', 'DTSTART:19700101T000000', 'TZOFFSETFROM:+0530', 'TZOFFSETTO:+0530', 'TZNAME:IST', 'END:STANDARD', 'END:VTIMEZONE',
