@@ -12,6 +12,7 @@ import {
 } from './utils/commuteHistory';
 import React, { lazy, Suspense, useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { getInitialRouteState, useRouteQuerySync } from './hooks/useRouteQuerySync';
+import { getInitialView, useTabQuerySync } from './hooks/useTabQuerySync';
 import { useDocumentMeta } from './hooks/useDocumentMeta';
 import { 
   analyzeCommute, 
@@ -69,7 +70,8 @@ const weatherCycle = {
 
 function AppShell() {
   const { t, locale } = useI18n();
-  const [activeView, setActiveView] = useState<number>(1);
+  const [activeView, setActiveView] = useState<number>(getInitialView);
+  useTabQuerySync(activeView, setActiveView);
   const shortcutsRef = useRef<HTMLDialogElement>(null);
   const [debugCopied, setDebugCopied] = useState(false);
 
