@@ -57,7 +57,7 @@ const weatherCycle = {
 } as const;
 
 function AppShell() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [activeView, setActiveView] = useState<number>(1);
   const shortcutsRef = useRef<HTMLDialogElement>(null);
   const [debugCopied, setDebugCopied] = useState(false);
@@ -185,7 +185,7 @@ function AppShell() {
         setStationCounts(addStationAnalysis(stationCounts, [origin, destination]));
         lastAnalyzedRoute.current = [origin, destination];
       }
-      announce(routeStatus(res), shouldScrollResultsRef.current);
+      announce(routeStatus(res, `${locale}-IN`), shouldScrollResultsRef.current);
       if (shouldScrollResultsRef.current) {
         shouldScrollResultsRef.current = false;
         setResultsFocusTrigger((n) => n + 1);

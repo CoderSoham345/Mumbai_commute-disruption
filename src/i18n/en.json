@@ -1,4 +1,25 @@
 {
+  "recovery": {
+    "offline": "You're offline — using local fallback data.",
+    "unavailable": "Live service status unavailable — using local fallback data.",
+    "stale": "Transit advisory data may be outdated.",
+    "failed": "Transit advisory updates failed — data may be outdated.",
+    "updated": "Last updated {{time}}.",
+    "dismiss": "Dismiss status banner",
+    "retry": "Retry",
+    "retrying": "Retrying...",
+    "title": "Something went wrong in this tab",
+    "unknown": "Unknown rendering exception",
+    "reset": "Reset Planner",
+    "validation": "Check your stations, time and advisories, then try again.",
+    "rate-limit": "Too many requests — please wait a moment and retry.",
+    "server": "Analysis service unavailable — showing local results.",
+    "malformed": "Unexpected response — showing local results.",
+    "network": "Network unavailable — showing local results.",
+    "local": "Using local results. Server unavailable.",
+    "routes": "No routes found.",
+    "alerts": "No matching disruptions."
+  },
   "shortcuts": {
     "title": "Keyboard shortcuts",
     "search": "Focus station search",
