@@ -15,6 +15,7 @@ import {
 import { AnalysisResult, CommuteModeFilter, ScheduleRow, TimeShiftOption, WeatherMode } from './types/commute';
 import { Navbar } from './components/Navbar';
 import { HealthBanner } from './components/HealthBanner';
+import { ApiFailureBanner } from './components/ApiFailureBanner';
 import { AdvisoryTimeline } from './components/AdvisoryTimeline';
 import { useHealthCheck } from './hooks/useHealthCheck';
 import { useAdvisoryTimeline } from './hooks/useAdvisoryTimeline';
@@ -348,6 +349,14 @@ function AppShell() {
             lastIngestIST={health.lastIngestIST}
             onRetry={() => {
               void health.retry();
+            }}
+          />
+
+          <ApiFailureBanner
+            error={analysisResult?.apiError ?? null}
+            isRetrying={isLoading}
+            onRetry={() => {
+              void handleAnalyze();
             }}
           />
         </div>
