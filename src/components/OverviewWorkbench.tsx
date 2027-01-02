@@ -67,15 +67,14 @@ interface OverviewWorkbenchProps {
   weatherMode: WeatherMode;
   setWeatherMode: (mode: WeatherMode) => void;
   onResetWorkbench?: () => void;
- feat/285-monsoon-severity-nudge
   monsoonNudgeDismissed?: boolean;
   onDismissMonsoonNudge?: () => void;
   currentDate?: Date;
-
   commuteHistory?: readonly LockedTripEntry[];
   onClearCommuteHistory?: () => void;
   onRecordLockedTrip?: (info: { departureTime: string; shiftedMinutes: number; estimatedMinutesSaved: number }) => void;
- main
+  scheduledDate?: string | null;
+  onScheduledDateChange?: (date: string | null) => void;
 }
 
 export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
@@ -107,15 +106,14 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
   weatherMode,
   setWeatherMode,
   onResetWorkbench,
- feat/285-monsoon-severity-nudge
   monsoonNudgeDismissed,
   onDismissMonsoonNudge,
   currentDate,
-
   commuteHistory = [],
   onClearCommuteHistory = () => {},
   onRecordLockedTrip,
- main
+  scheduledDate,
+  onScheduledDateChange,
 }) => {
   const { t } = useI18n();
   const {
@@ -435,6 +433,8 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
           matchedAlerts={analysisResult?.matchedAlerts ?? []}
           onLockPlan={() => onAnalyze()}
           onRecordLockedTrip={onRecordLockedTrip}
+          scheduledDate={scheduledDate}
+          onScheduledDateChange={onScheduledDateChange}
         />
       </section>
 

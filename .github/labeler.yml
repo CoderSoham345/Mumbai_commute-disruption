@@ -1,0 +1,22 @@
+documentation:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'docs/**'
+          - '**/*.md'
+
+i18n:
+  - changed-files:
+      - any-glob-to-any-file: 'src/i18n/**'
+
+testing:
+  - changed-files:
+      - any-glob-to-any-file: 'tests/**'
+
+ci:
+  - changed-files:
+      - any-glob-to-any-file: '.github/**'
+
+frontend:
+  # Localization files are also frontend source and intentionally receive both labels.
+  - changed-files:
+      - any-glob-to-any-file: 'src/**'

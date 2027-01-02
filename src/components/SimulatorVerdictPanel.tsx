@@ -25,6 +25,15 @@ import { COPY_ERROR_MESSAGE, copyTextToClipboard } from '../utils/clipboard';
 import { createDepartureReminderIcs, downloadIcsFile } from '../utils/icsExport';
 import { buildRouteShareUrl } from '../hooks/useRouteQuerySync';
 import { buildWhatsAppShareUrl } from '../utils/share';
+import {
+  currentMumbaiClock,
+  formatMumbaiClock,
+  getMumbaiClock,
+  isPastMumbaiDeparture,
+  mumbaiDateOffset,
+  parseMumbaiClockMinutes,
+} from '../utils/mumbaiTime';
+import { PastDeparturePill } from './PastDeparturePill';
 
 interface ShareCalendarExportProps {
   analysisResult: AnalysisResult;
@@ -32,19 +41,38 @@ interface ShareCalendarExportProps {
   destination: string;
   selectedTimeShift: TimeShiftOption | null;
   departureTime: string;
+  scheduledDate?: string | null;
+  onScheduledDateChange?: (date: string | null) => void;
 }
 
-export const ShareCalendarExport: React.FC<ShareCalendarExportProps> = ({ analysisResult, origin, destination, selectedTimeShift, departureTime }) => {
+export const ShareCalendarExport: React.FC<ShareCalendarExportProps> = ({
+  analysisResult,
+  origin,
+  destination,
+  selectedTimeShift,
+  departureTime,
+  scheduledDate: scheduledDateProp,
+  onScheduledDateChange,
+}) => {
   const [whatsAppCopied, setWhatsAppCopied] = useState(false);
   const [shareCopyError, setShareCopyError] = useState('');
   const [calendarError, setCalendarError] = useState('');
   const [reminderMessage, setReminderMessage] = useState('');
   const [reminderScheduled, setReminderScheduled] = useState(false);
   const [reminderPending, setReminderPending] = useState(false);
+  const [localScheduledDate, setLocalScheduledDate] = useState<string | null>(null);
+  const [resetTime, setResetTime] = useState<{ departureTime: string; arrivalTime: string; date: string } | null>(null);
   const reminderTimer = useRef<number | null>(null);
   const reminderRequest = useRef(0);
   const recommended = analysisResult.timeShifts.find(option => option.isBestWindow) ?? selectedTimeShift ?? analysisResult.timeShifts[0] ?? { label: 'Selected departure', departureTime };
   const calendarTrip = selectedTimeShift ?? analysisResult.timeShifts.find(option => option.isBestWindow) ?? analysisResult.timeShifts[0];
+  const scheduledDate = scheduledDateProp !== undefined ? scheduledDateProp : localScheduledDate;
+  const updateScheduledDate = (date: string | null) => {
+    if (scheduledDateProp === undefined) setLocalScheduledDate(date);
+    onScheduledDateChange?.(date);
+  };
+  const exportDepartureTime = resetTime?.departureTime ?? calendarTrip?.departureTime ?? departureTime;
+  const exportArrivalTime = resetTime?.arrivalTime ?? calendarTrip?.arrivalTime ?? '';
   const disruptionReason = analysisResult.matchedAlerts[0]?.rawText ?? analysisResult.explanation;
   const shareInput = {
     origin,
@@ -71,17 +99,51 @@ export const ShareCalendarExport: React.FC<ShareCalendarExportProps> = ({ analys
     }
   };
 
+  useEffect(() => {
+    setResetTime(null);
+  }, [selectedTimeShift, calendarTrip?.departureTime, calendarTrip?.arrivalTime]);
+
+  const handleShiftToTomorrow = () => {
+    updateScheduledDate(mumbaiDateOffset(new Date(), 1));
+  };
+
+  const handleResetToNow = () => {
+    const now = new Date();
+    const nowClock = currentMumbaiClock(now);
+    const depMins = parseMumbaiClockMinutes(calendarTrip?.departureTime ?? nowClock) ?? 0;
+    const arrMins = parseMumbaiClockMinutes(calendarTrip?.arrivalTime ?? '');
+    const duration = arrMins === null ? 50 : arrMins > depMins ? arrMins - depMins : 1440 - depMins + arrMins;
+    const nowMins = parseMumbaiClockMinutes(nowClock) ?? 0;
+    setResetTime({
+      departureTime: nowClock,
+      arrivalTime: formatMumbaiClock(nowMins + duration),
+      date: getMumbaiClock(now).date,
+    });
+    updateScheduledDate(null);
+  };
+
   const exportCalendarReminder = () => {
     if (!calendarTrip) return;
     setCalendarError('');
     try {
+      const now = new Date();
+      const today = getMumbaiClock(now).date;
+      let date: string | undefined;
+      if (scheduledDate && scheduledDate > today) {
+        date = scheduledDate;
+      } else if (resetTime) {
+        date = resetTime.date >= today ? resetTime.date : mumbaiDateOffset(now, 1);
+      } else if (isPastMumbaiDeparture(exportDepartureTime, scheduledDate, now)) {
+        date = mumbaiDateOffset(now, 1);
+      }
       downloadIcsFile({
         origin,
         destination,
-        departureTime: calendarTrip.departureTime,
-        arrivalTime: calendarTrip.arrivalTime,
+        departureTime: exportDepartureTime,
+        arrivalTime: exportArrivalTime,
+        ...(date ? { date } : {}),
         summary: `Commute: ${origin} to ${destination}`,
-        description: `AURA Mumbai Commute Intelligence. Departure: ${calendarTrip.departureTime}. Arrival: ${calendarTrip.arrivalTime}.`
+        description: `AURA Mumbai Commute Intelligence. Departure: ${exportDepartureTime}. Arrival: ${exportArrivalTime}.`
       });
     } catch {
       setCalendarError('Unable to export the trip. Please select a valid commute plan.');
@@ -94,6 +156,14 @@ export const ShareCalendarExport: React.FC<ShareCalendarExportProps> = ({ analys
         <h3 className="text-xs font-bold text-white">Share &amp; Calendar Export (.ics)</h3>
         <p className="mt-1 text-[11px] text-slate-400">Export calendar invite with Asia/Kolkata timezone and midnight rollover handling.</p>
       </div>
+      {calendarTrip && (
+        <PastDeparturePill
+          departureTime={exportDepartureTime}
+          scheduledDate={scheduledDate}
+          onShiftToTomorrow={handleShiftToTomorrow}
+          onResetToNow={handleResetToNow}
+        />
+      )}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         <button onClick={copyWhatsAppSummary} className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition-colors flex items-center justify-center gap-2 shadow-lg">
           {whatsAppCopied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}

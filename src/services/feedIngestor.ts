@@ -230,7 +230,6 @@ export async function fetchUpstreamFeed(
     } catch (err) {
       if (isAbortError(err) || attempt === maxRetries) {
         throw err;
- feat/multilingual-advisory-keywords
       }
       lastError = err;
       if (response && !RETRYABLE_STATUSES.has(response.status)) {
@@ -257,35 +256,6 @@ export async function fetchUpstreamFeed(
     for (const entry of list) {
       const text = typeof entry === 'string' ? entry : entry.summary || entry.title || entry.text;
       if (text && FEED_KEYWORDS.test(text)) {
-        items.push(normalizeRawAdvisory(text, url));
-      }
-
-      }
-      lastError = err;
-      if (response && !RETRYABLE_STATUSES.has(response.status)) {
-        throw err;
-      }
-    } finally {
-      clearTimeout(timer);
-    }
-
-    const delayMs = getRetryDelayMs(response, attempt, baseDelayMs, maxDelayMs);
-    if (delayMs === null) {
-      throw lastError ?? new Error('Feed retry budget exceeded');
-    }
-    if (delayMs > 0) {
-      await sleepImpl(delayMs);
-    }
-  }
-
-  // Parse RSS <title>/<description> items or JSON array payloads
-  const items: NormalizedDisruption[] = [];
-  if (body.trim().startsWith('{') || body.trim().startsWith('[')) {
-    const parsed = JSON.parse(body);
-    const list = Array.isArray(parsed) ? parsed : parsed.items || parsed.alerts || [];
-    for (const entry of list) {
-      const text = typeof entry === 'string' ? entry : entry.summary || entry.title || entry.text;
-      if (text && /block|delay|divert|waterlog|local|train|best|late/i.test(text)) {
         const report = normalizeRawAdvisory(text, url);
         const id = entry.incidentId;
         if ((typeof id === 'string' || typeof id === 'number') && String(id).trim()) {
@@ -294,17 +264,12 @@ export async function fetchUpstreamFeed(
         }
         items.push(report);
       }
- main
     }
   } else {
     const titleMatches = [...body.matchAll(/<title><!\[CDATA\[(.*?)\]\]><\/title>|<title>(.*?)<\/title>/gi)];
     for (const m of titleMatches.slice(1, 15)) {
       const text = (m[1] || m[2] || '').trim();
- feat/multilingual-advisory-keywords
       if (text && FEED_KEYWORDS.test(text)) {
-
-      if (text && /block|delay|divert|waterlog|local|train|best|late/i.test(text)) {
- main
         items.push(normalizeRawAdvisory(text, url));
       }
     }
