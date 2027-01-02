@@ -28,6 +28,8 @@ import { areSameStation } from '../utils/stationSelect';
 import { estimateCrowdComfort, type CrowdLevel } from '../utils/crowdComfort';
 import { copyTextToClipboard } from '../utils/clipboard';
 import { formatCommuteBrief } from '../utils/commuteBrief';
+import { MAX_PINNED_ROUTES, routesToList, summarizeRoute, togglePinned } from '../utils/routeComparison';
+import { RouteComparison } from './RouteComparison';
 import { suggestDepartureShift } from '../utils/shiftSuggestion';
 import { TrainMetadataBadges } from './TrainMetadataBadges';
 import { normalizeClockInput } from '../utils/timeParser';
@@ -92,6 +94,8 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
   const [stationValidationError, setStationValidationError] = useState<boolean>(false);
   const [copiedTripId, setCopiedTripId] = useState<string | null>(null);
   const [copyErrorTripId, setCopyErrorTripId] = useState<string | null>(null);
+  const [isComparing, setIsComparing] = useState(false);
+  const [pinnedIds, setPinnedIds] = useState<string[]>([]);
   const copyTimerRef = useRef<number | null>(null);
   const isMountedRef = useRef(true);
   const lastHandledStepNonceRef = useRef<number | null>(null);
@@ -286,6 +290,17 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
   const earlier = lastBoarding && currentSliderMin >= FIRST
     ? Math.floor((CAUTION - 1 - (lastBoarding.ready - currentSliderMin)) / 5) * 5
     : null;
+
+  const visibleSchedules = routesToList(candidateSchedules, isComparing, selectedTrip?.id);
+  // Pins for routes that are no longer listed (new stations or mode) drop out here.
+  const pinnedRoutes = pinnedIds.flatMap((id) => {
+    const match = visibleSchedules.find((sch) => sch.id === id);
+    return match ? [summarizeRoute(match, origin, destination)] : [];
+  });
+  const clearComparison = () => {
+    setIsComparing(false);
+    setPinnedIds([]);
+  };
 
   return (
     <div className="bg-[#111827]/80 backdrop-blur-xl rounded-3xl p-6 border border-slate-800 shadow-2xl space-y-6 print:bg-white print:backdrop-blur-none print:border-0 print:shadow-none print:rounded-none print:p-0 print:space-y-0">
@@ -535,8 +550,22 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
                 </button>
               </div>
             ) : (
+              <>
+            {isComparing ? (
+              <RouteComparison routes={pinnedRoutes} onClear={clearComparison} />
+            ) : (
+              <button
+                type="button"
+                onClick={() => setIsComparing(true)}
+                className="py-2 px-4 rounded-xl border border-indigo-800 bg-indigo-950/60 text-indigo-300 text-xs font-bold"
+              >
+                Compare routes
+              </button>
+            )}
+
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              {candidateSchedules.map((sch) => {
+              {visibleSchedules.map((sch) => {
+                const isPinned = pinnedRoutes.some((route) => route.id === sch.id);
                 const isSelected = ride?.id === sch.id;
                 const departure = parseClock(sch.adjustedDeparture);
                 const atRisk = departure !== null && modeFilter !== 'BEST' &&
@@ -618,6 +647,24 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
                         <span>{isCopied ? t('planner.actions.copied') : t('planner.actions.copySummary')}</span>
                       </button>
 
+                      {isComparing && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setPinnedIds(togglePinned(pinnedRoutes.map((route) => route.id), sch.id));
+                          }}
+                          aria-pressed={isPinned}
+                          aria-label={`Pin ${sch.lineOrRoute} to compare`}
+                          disabled={!isPinned && pinnedRoutes.length >= MAX_PINNED_ROUTES}
+                          className={`w-full py-1.5 rounded-xl border text-[11px] font-bold disabled:opacity-40 ${
+                            isPinned ? 'bg-indigo-600 border-indigo-500 text-white' : 'bg-slate-900 border-slate-700 text-slate-300'
+                          }`}
+                        >
+                          {isPinned ? 'Pinned' : 'Pin to compare'}
+                        </button>
+                      )}
+
                       {hasCopyError && (
                         <p role="alert" className="text-[10px] font-semibold text-rose-300 text-center">
                           {t('planner.errors.copyFailed')}
@@ -628,6 +675,7 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
                 );
               })}
             </div>
+              </>
             )}
 
             <p className="text-[10px] text-slate-400 leading-relaxed">{t('planner.step2.crowdDisclaimer')}</p>
