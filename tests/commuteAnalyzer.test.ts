@@ -343,3 +343,35 @@ test('ICS reminder rolls to the next IST day once the departure time has passed'
   assert.match(calendar, /DTEND;TZID=Asia\/Kolkata:20261220T000000/);
   assert.doesNotMatch(calendar, /DTSTAMP:[^\r]+\r\nDTSTART:\d/);
 });
+
+test('recognizes Marathi and Hindi disruption keywords', () => {
+  for (const [keyword, severity] of [
+    ['मेगा ब्लॉक', 'Block'], ['मेगाब्लॉक', 'Block'], ['रद्द', 'Cancellation'], ['निरस्त', 'Cancellation'],
+    ['वळवण्यात', 'Diversion'], ['डायवर्ट', 'Diversion'], ['गाड्या उशिराने', 'Delay'], ['देरी से', 'Delay'],
+    ['विलंब', 'Delay'], ['जलभराव', 'Delay'], ['जलजमाव', 'Delay'], ['पाणी साचल्यामुळे', 'Delay'], ['पानी भरा', 'Delay'],
+  ] as const) {
+    const result = analyzeCommuteLocal({ ...base, advisories_text: `${keyword}` });
+    assert.equal(result.matchedAlerts[0]?.severity, severity, keyword);
+    assert.equal(result.estimatedDelay, '+25m', keyword);
+  }
+});
+
+test('reads stations and times from full Marathi and Hindi mega-block notices', () => {
+  for (const text of [
+    'मध्य रेल्वेवर माटुंगा ते मुलुंड दरम्यान सकाळी ११.०० ते दुपारी ३.०० पर्यंत मेगा ब्लॉक',
+    'मध्य रेलवे पर माटुंगा से मुलुंड के बीच सुबह 11:00 बजे से दोपहर 3:00 बजे तक मेगा ब्लॉक',
+  ]) {
+    const inside = analyzeCommuteLocal({ ...base, advisories_text: text });
+    assert.equal(inside.matchedAlerts[0]?.severity, 'Block', text);
+    assert.deepEqual(inside.matchedAlerts[0]?.affectedSegment, { from: 'Matunga', to: 'Mulund' });
+    const outside = analyzeCommuteLocal({ ...base, departure_time: '08:00 PM', advisories_text: text });
+    assert.equal(outside.filteredAlerts[0]?.ignoreReason, 'Outside Travel Window', text);
+  }
+});
+
+test('puts Marathi Western and Harbour notices on the right corridor', () => {
+  for (const text of ['पश्चिम रेल्वेवर मेगा ब्लॉक', 'हार्बर मार्गावर मेगा ब्लॉक']) {
+    const result = analyzeCommuteLocal({ ...base, advisories_text: text });
+    assert.equal(result.filteredAlerts[0]?.ignoreReason, 'Different Corridor', text);
+  }
+});

@@ -38,7 +38,11 @@ import { analyzeTripTransfers } from '../engine/multiLegAnalyzer';
 import type { WeatherMode } from '../types/commute';
 import { useI18n } from '../i18n/I18nContext';
 import { getRouteTransferTips } from '../utils/transferTips';
+ fix/236-fare-estimator
 import { estimateFares } from '../utils/fareEstimator';
+
+import { buildCandidateDepartures } from '../utils/candidateDepartures';
+ main
 
 const CROWD_BADGE_CLASSES: Record<CrowdLevel, string> = {
   Low: 'bg-emerald-950/60 text-emerald-300 border-emerald-800',
@@ -229,48 +233,15 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
   const endWindowMins = baseMins + bufferMinutes;
   const exactWindowText = `${formatClock(startWindowMins)} – ${formatClock(endWindowMins)}`;
 
-  // Ensure we always have at least 3 candidate schedules even if backend/service returns empty
-  const candidateSchedules = schedules.length > 0 ? schedules : [
-    {
-      id: 'fallback-1',
-      mode: 'Train' as const,
-      lineOrRoute: 'Fast Local (CSMT Fast)',
-      scheduledDeparture: travelTime,
-      adjustedDeparture: travelTime,
-      durationMins: 38,
-      adjustedDurationMins: 42,
-      status: 'On Time' as const,
-      statusNote: 'On Time (Diverted via slow line)',
-      platformOrFrequency: 'Platform 2',
-      stopByStop: [{ station: origin, timeOffsetMins: 0 }, { station: destination, timeOffsetMins: 42 }]
-    },
-    {
-      id: 'fallback-2',
-      mode: 'Train' as const,
-      lineOrRoute: 'Slow Local (CSMT Slow)',
-      scheduledDeparture: formatClock(currentSliderMin + 6),
-      adjustedDeparture: formatClock(currentSliderMin + 6),
-      durationMins: 46,
-      adjustedDurationMins: 50,
-      status: 'Delayed' as const,
-      statusNote: 'Minor 4-min delay expected',
-      platformOrFrequency: 'Platform 1',
-      stopByStop: [{ station: origin, timeOffsetMins: 0 }, { station: destination, timeOffsetMins: 50 }]
-    },
-    {
-      id: 'fallback-3',
-      mode: 'Train' as const,
-      lineOrRoute: 'Fast Local (CSMT Fast)',
-      scheduledDeparture: formatClock(currentSliderMin + 14),
-      adjustedDeparture: formatClock(currentSliderMin + 14),
-      durationMins: 39,
-      adjustedDurationMins: 45,
-      status: 'Delayed' as const,
-      statusNote: 'Running 6 mins late',
-      platformOrFrequency: 'Platform 3',
-      stopByStop: [{ station: origin, timeOffsetMins: 0 }, { station: destination, timeOffsetMins: 45 }]
-    }
-  ];
+  // Step 2 always gets cards to choose from, or an empty state when the mode filter hides everything.
+  const candidateDepartures = buildCandidateDepartures(schedules, {
+    origin,
+    destination,
+    travelMinutes: currentSliderMin,
+    modeFilter,
+    formatTime: formatClock,
+  });
+  const candidateSchedules = candidateDepartures.candidates;
   const activeDeparture =
     selectedTrip && travelTime.trim()
       ? travelTime
@@ -564,8 +535,21 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
               <SmartShiftCard travelTime={travelTime} suggestion={shiftSuggestion} onShift={handleShiftDeparture} />
             )}
 
+            {candidateDepartures.kind === 'filtered-out' ? (
+              <div role="status" className="p-5 rounded-2xl bg-[#0b0f19] border border-slate-800 text-center space-y-3">
+                <p className="text-sm font-bold text-white">{t('planner.step2.emptyTitle')}</p>
+                <p className="text-xs text-slate-400">{t('planner.step2.emptyBody')}</p>
+                <button
+                  type="button"
+                  onClick={() => setModeFilter('All')}
+                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition-colors"
+                >
+                  {t('planner.actions.resetFilters')}
+                </button>
+              </div>
+            ) : (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              {candidateSchedules.slice(0, 3).map((sch) => {
+              {candidateSchedules.map((sch) => {
                 const isSelected = ride?.id === sch.id;
                 const departure = parseClock(sch.adjustedDeparture);
                 const atRisk = departure !== null && modeFilter !== 'BEST' &&
@@ -657,12 +641,14 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
                 );
               })}
             </div>
+            )}
 
             <p className="text-[10px] text-slate-400 leading-relaxed">{t('planner.step2.crowdDisclaimer')}</p>
 
             <button
               onClick={handleLockPlan}
-              className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:opacity-95 text-white font-bold text-xs shadow-lg transition-all flex items-center justify-center space-x-2"
+              disabled={candidateDepartures.kind === 'filtered-out'}
+              className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:opacity-95 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-xs shadow-lg transition-all flex items-center justify-center space-x-2"
             >
               <CheckCircle2 className="w-4 h-4" />
               <span>{t('planner.actions.lockPlan')}</span>
