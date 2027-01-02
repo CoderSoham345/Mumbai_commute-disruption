@@ -49,6 +49,8 @@ interface DiffSimulatorViewProps {
   origin: string;
   destination: string;
   departureTime: string;
+  scheduledDate?: string | null;
+  onScheduledDateChange?: (date: string | null) => void;
 }
 
 export const DiffSimulatorView: React.FC<DiffSimulatorViewProps> = ({
@@ -59,6 +61,8 @@ export const DiffSimulatorView: React.FC<DiffSimulatorViewProps> = ({
   origin,
   destination,
   departureTime,
+  scheduledDate,
+  onScheduledDateChange,
 }) => {
   const [sliderVal, setSliderVal] = useState(50);
   const [selectedCorridors, setSelectedCorridors] = useState<CorridorType[]>([]);
@@ -452,7 +456,15 @@ export const DiffSimulatorView: React.FC<DiffSimulatorViewProps> = ({
       </section>
 
       <section className="lg:col-span-12">
-        <ShareCalendarExport analysisResult={analysisResult} origin={origin} destination={destination} selectedTimeShift={selectedTimeShift} departureTime={departureTime} />
+        <ShareCalendarExport
+          analysisResult={analysisResult}
+          origin={origin}
+          destination={destination}
+          selectedTimeShift={selectedTimeShift}
+          departureTime={departureTime}
+          scheduledDate={scheduledDate}
+          onScheduledDateChange={onScheduledDateChange}
+        />
       </section>
 
     </div>

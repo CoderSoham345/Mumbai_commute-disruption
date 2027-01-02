@@ -73,6 +73,8 @@ interface OverviewWorkbenchProps {
   commuteHistory?: readonly LockedTripEntry[];
   onClearCommuteHistory?: () => void;
   onRecordLockedTrip?: (info: { departureTime: string; shiftedMinutes: number; estimatedMinutesSaved: number }) => void;
+  scheduledDate?: string | null;
+  onScheduledDateChange?: (date: string | null) => void;
 }
 
 export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
@@ -110,6 +112,8 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
   commuteHistory = [],
   onClearCommuteHistory = () => {},
   onRecordLockedTrip,
+  scheduledDate,
+  onScheduledDateChange,
 }) => {
   const { t } = useI18n();
   const {
@@ -428,6 +432,8 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
           weatherMode={weatherMode}
           onLockPlan={() => onAnalyze()}
           onRecordLockedTrip={onRecordLockedTrip}
+          scheduledDate={scheduledDate}
+          onScheduledDateChange={onScheduledDateChange}
         />
       </section>
 

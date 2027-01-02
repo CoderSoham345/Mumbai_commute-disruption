@@ -5,6 +5,13 @@
     "weather": "Cycle weather mode",
     "close": "Close shortcuts"
   },
+  "pastDeparture": {
+    "message": "{{time}} has already passed today in Mumbai (IST).",
+    "shiftToTomorrow": "Shift to tomorrow",
+    "resetToNow": "Reset to now",
+    "scheduledTomorrow": "Scheduled for tomorrow ({{date}}) at {{time}} IST.",
+    "countdownTomorrow": "Departs tomorrow at {{time}} IST"
+  },
   "app": {
     "loadingView": "Loading view…",
     "copyDebugState": "Copy Debug State",
