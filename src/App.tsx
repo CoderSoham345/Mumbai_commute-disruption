@@ -69,7 +69,10 @@ const weatherCycle = {
 
 function AppShell() {
   const { t, locale } = useI18n();
-  const [activeView, setActiveView] = useState<number>(1);
+  const [activeView, setActiveView] = useState<number>(() => {
+    if (typeof window === 'undefined') return 1;
+    return new URLSearchParams(window.location.search).get('tab') === 'map' ? 2 : 1;
+  });
   const shortcutsRef = useRef<HTMLDialogElement>(null);
   const [debugCopied, setDebugCopied] = useState(false);
 
