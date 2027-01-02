@@ -39,6 +39,9 @@ import { analyzeTripTransfers } from '../engine/multiLegAnalyzer';
 import type { WeatherMode } from '../types/commute';
 import { useI18n } from '../i18n/I18nContext';
 import { getRouteTransferTips } from '../utils/transferTips';
+import { getTripNearbyAlternatives, type EndpointRole } from '../utils/nearbyStations';
+import { NearbyAlternativeBanner } from './NearbyAlternativeBanner';
+import type { MatchedAdvisory } from '../types/commute';
  feat/245-fast-slow-stop-count
 import { countIntermediateStops } from '../utils/stopCount';
 
@@ -76,6 +79,7 @@ interface TripPlannerPanelProps {
   onLockPlan: () => void;
   onRecordLockedTrip?: (info: { departureTime: string; shiftedMinutes: number; estimatedMinutesSaved: number }) => void;
   weatherMode?: WeatherMode;
+  matchedAlerts?: readonly MatchedAdvisory[];
 }
 
 export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
@@ -99,6 +103,7 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
   onLockPlan,
   onRecordLockedTrip,
   weatherMode = 'normal',
+  matchedAlerts = [],
 }) => {
   const { t } = useI18n();
   const [plannerStep, setPlannerStep] = useState<number>(1);
@@ -315,6 +320,21 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
     selectedTrip,
   });
   const primaryTransferTip = transferTips[0] ?? null;
+  const nearbyAlternativeGroups = getTripNearbyAlternatives({
+    origin,
+    destination,
+    weatherMode,
+    matchedAlerts,
+  });
+  const handleRerouteNearby = (role: EndpointRole, station: string) => {
+    setStationValidationError(false);
+    if (role === 'origin') {
+      setOrigin(station);
+    } else {
+      setDestination(station);
+    }
+    onLockPlan();
+  };
 
   // The simulator refreshes its schedule around a selected departure. An
   // old row ID can then point to a different time or even a previous trip.
@@ -783,6 +803,10 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
                 )}
               </section>
             ) : null}
+
+            {nearbyAlternativeGroups.length > 0 && (
+              <NearbyAlternativeBanner groups={nearbyAlternativeGroups} onReroute={handleRerouteNearby} />
+            )}
 
             {primaryTransferTip && (
               <div
