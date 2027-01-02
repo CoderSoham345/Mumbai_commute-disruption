@@ -73,6 +73,8 @@ interface OverviewWorkbenchProps {
   commuteHistory?: readonly LockedTripEntry[];
   onClearCommuteHistory?: () => void;
   onRecordLockedTrip?: (info: { departureTime: string; shiftedMinutes: number; estimatedMinutesSaved: number }) => void;
+  scheduledDate?: string | null;
+  onScheduledDateChange?: (date: string | null) => void;
 }
 
 export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
@@ -110,8 +112,10 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
   commuteHistory = [],
   onClearCommuteHistory = () => {},
   onRecordLockedTrip,
+  scheduledDate,
+  onScheduledDateChange,
 }) => {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const {
     intervalMinutes: autoRefreshMinutes,
     setIntervalMinutes: setAutoRefreshMinutes,
@@ -426,8 +430,11 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
           requestedStep={requestedStep}
           onStepRequestHandled={onStepRequestHandled}
           weatherMode={weatherMode}
+          matchedAlerts={analysisResult?.matchedAlerts ?? []}
           onLockPlan={() => onAnalyze()}
           onRecordLockedTrip={onRecordLockedTrip}
+          scheduledDate={scheduledDate}
+          onScheduledDateChange={onScheduledDateChange}
         />
       </section>
 
@@ -687,7 +694,7 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
               >
                 <div className="flex items-start gap-2 min-w-0">
                   <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
-                  <p className="leading-snug">{analysisResult.apiError.message}</p>
+                  <p className="leading-snug">{locale === 'en' ? analysisResult.apiError.message : t(`recovery.${analysisResult.apiError.kind}`)}</p>
                 </div>
                 {analysisResult.apiError.retryable && (
                   <button

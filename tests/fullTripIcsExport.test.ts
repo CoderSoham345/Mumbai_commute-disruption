@@ -74,7 +74,7 @@ test('clicking export uses the selected time shift arrival and never invents an 
   // Keep the pure calendar checks independent of the UI module graph.
   const { analyzeCommuteLocal } = await import('../src/services/commuteAnalyzer');
   const { ShareCalendarExport } = await import('../src/components/SimulatorVerdictPanel');
-  const dom = new JSDOM('<!doctype html><div id="root"></div>', { pretendToBeVisual: true });
+  const dom = new JSDOM('<!doctype html><div id="root"></div>', { pretendToBeVisual: true, url: 'https://example.test/' });
   const { window } = dom;
   const previousGlobals = { window: globalThis.window, document: globalThis.document, Node: globalThis.Node, IS_REACT_ACT_ENVIRONMENT: (globalThis as any).IS_REACT_ACT_ENVIRONMENT };
   const originalCreate = URL.createObjectURL;

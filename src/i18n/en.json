@@ -1,9 +1,37 @@
 {
+  "recovery": {
+    "offline": "You're offline — using local fallback data.",
+    "unavailable": "Live service status unavailable — using local fallback data.",
+    "stale": "Transit advisory data may be outdated.",
+    "failed": "Transit advisory updates failed — data may be outdated.",
+    "updated": "Last updated {{time}}.",
+    "dismiss": "Dismiss status banner",
+    "retry": "Retry",
+    "retrying": "Retrying...",
+    "title": "Something went wrong in this tab",
+    "unknown": "Unknown rendering exception",
+    "reset": "Reset Planner",
+    "validation": "Check your stations, time and advisories, then try again.",
+    "rate-limit": "Too many requests — please wait a moment and retry.",
+    "server": "Analysis service unavailable — showing local results.",
+    "malformed": "Unexpected response — showing local results.",
+    "network": "Network unavailable — showing local results.",
+    "local": "Using local results. Server unavailable.",
+    "routes": "No routes found.",
+    "alerts": "No matching disruptions."
+  },
   "shortcuts": {
     "title": "Keyboard shortcuts",
     "search": "Focus station search",
     "weather": "Cycle weather mode",
     "close": "Close shortcuts"
+  },
+  "pastDeparture": {
+    "message": "{{time}} has already passed today in Mumbai (IST).",
+    "shiftToTomorrow": "Shift to tomorrow",
+    "resetToNow": "Reset to now",
+    "scheduledTomorrow": "Scheduled for tomorrow ({{date}}) at {{time}} IST.",
+    "countdownTomorrow": "Departs tomorrow at {{time}} IST"
   },
   "app": {
     "loadingView": "Loading view…",
@@ -222,7 +250,14 @@
       "stopsCount": "{{count}} stops",
       "crowdDisclaimer": "Crowd levels are heuristic estimates based on peak hours, direction and service type — not live crowd data.",
       "emptyTitle": "No rides match this filter",
-      "emptyBody": "The current mode filter hides every departure for this trip. Reset it to see trains and buses again."
+      "emptyBody": "The current mode filter hides every departure for this trip. Reset it to see trains and buses again.",
+      "directOnlyLabel": "Direct Only (No Transfers)",
+      "visibleCountOne": "{{count}} route",
+      "visibleCountMany": "{{count}} routes",
+      "noDirectTitle": "No direct routes available",
+      "noDirectBody": "This trip requires a corridor interchange, so no zero-transfer rides are available.",
+      "nearestOneTransfer": "Nearest 1-transfer alternative: change at {{hub}} via {{line}} ({{time}}).",
+      "showTransferRoutes": "Show 1-transfer routes"
     },
     "step3": {
       "lockedTitle": "Trip Plan Locked Successfully!",
@@ -259,6 +294,14 @@
           "thane": "Board towards the Kalyan/North end for quicker FOB access to Trans-Harbour Platforms 9/10.",
           "csmt": "Board towards the front (CSMT/South end) for direct concourse access between Main Line and Harbour platforms."
         }
+      },
+      "nearbyAlternatives": {
+        "ariaLabel": "Nearby alternative stations",
+        "heading": "Nearby alternative for {{station}}:",
+        "originHint": "{{reason}}. Start from a parallel station instead:",
+        "destinationHint": "{{reason}}. Consider ending at a parallel station:",
+        "rerouteFrom": "Re-route from {{station}}",
+        "rerouteTo": "Re-route to {{station}}"
       }
     },
     "smartShift": {

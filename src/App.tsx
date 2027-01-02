@@ -70,7 +70,7 @@ const weatherCycle = {
 } as const;
 
 function AppShell() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [activeView, setActiveView] = useState<number>(1);
   const shortcutsRef = useRef<HTMLDialogElement>(null);
   const [debugCopied, setDebugCopied] = useState(false);
@@ -109,6 +109,7 @@ function AppShell() {
   const advisoryTimeline = useAdvisoryTimeline(debouncedAdvisoriesText);
   const [selectedTimeShift, setSelectedTimeShift] = useState<TimeShiftOption | null>(null);
   const [selectedTrip, setSelectedTrip] = useState<ScheduleRow | null>(null);
+  const [scheduledDate, setScheduledDate] = useState<string | null>(null);
   const [monsoonNudgeDismissed, setMonsoonNudgeDismissed] = useState(loadMonsoonNudgeDismissed);
   const [commuteHistory, setCommuteHistory] = useState<LockedTripEntry[]>(loadCommuteHistory);
   const [plannerStepRequest, setPlannerStepRequest] = useState<{ step: number; nonce: number } | null>(null);
@@ -119,6 +120,11 @@ function AppShell() {
   const handleSelectCorridor = (corridor: MapCorridor) => {
     setMapCorridorFocus({ corridor, nonce: ++corridorFocusNonceRef.current });
     setActiveView(2);
+  };
+
+  const handleSelectTimeShift = (shift: TimeShiftOption) => {
+    setSelectedTimeShift(shift);
+    setScheduledDate(null);
   };
 
   const handleSwapStations = () => {
@@ -191,7 +197,7 @@ function AppShell() {
         setStationCounts(addStationAnalysis(stationCounts, [origin, destination]));
         lastAnalyzedRoute.current = [origin, destination];
       }
-      announce(routeStatus(res), focusResults);
+      announce(routeStatus(res, `${locale}-IN`), focusResults);
       if (focusResults) {
         setResultsFocusTrigger((n) => n + 1);
       }
@@ -279,6 +285,7 @@ function AppShell() {
     setWeatherMode(snapshot.weatherMode);
     setSelectedTimeShift(snapshot.selectedTimeShift);
     setSelectedTrip(snapshot.selectedTrip);
+    setScheduledDate(null);
   };
 
   const handleResetPlanner = () => {
@@ -473,6 +480,8 @@ function AppShell() {
               onSelectTrip={(trip) => { setSelectedTrip(trip); setTravelTime(trip.adjustedDeparture); }}
               requestedStep={plannerStepRequest}
               onStepRequestHandled={() => setPlannerStepRequest(null)}
+              scheduledDate={scheduledDate}
+              onScheduledDateChange={setScheduledDate}
             />
           )}
           </section>
@@ -511,11 +520,13 @@ function AppShell() {
               onFiltersReset={() => announce(t('app.announcements.disruptionFiltersReset'), true)}
               analysisResult={analysisResult}
               selectedTimeShift={selectedTimeShift}
-              onSelectTimeShift={(shift) => setSelectedTimeShift(shift)}
+              onSelectTimeShift={handleSelectTimeShift}
               onUseBestTimeShiftInPing={handleUseBestTimeShiftInPing}
               origin={origin}
               destination={destination}
               departureTime={travelTime}
+              scheduledDate={scheduledDate}
+              onScheduledDateChange={setScheduledDate}
             />
           )}
           </section>

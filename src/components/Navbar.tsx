@@ -4,6 +4,7 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
+import { MotionConfig, motion } from 'motion/react';
 import { Train, Settings2, User, Share2, Check, Megaphone } from 'lucide-react';
 import { AnalysisResult, WeatherMode } from '../types/commute';
 import { nextWorkspaceTab } from '../utils/workspaceAccessibility';
@@ -168,31 +169,46 @@ export const Navbar: React.FC<NavbarProps> = ({
 
       {/* Primary Navigation Ribbon (5 Dedicated Views with whitespace-nowrap) */}
       <div className="bg-[#0b0f19]/80 border-t border-slate-800/80 px-4 sm:px-6 lg:px-8">
-        <div role="tablist" aria-label={t('navbar.workspaceViewsAria')} className="max-w-7xl mx-auto flex items-center space-x-2 overflow-x-auto px-1 py-2.5 scrollbar-none">
-          {views.map((v) => {
-            const isActive = activeView === v.id;
-            return (
-              <button
-                key={v.id}
-                type="button"
-                id={`workspace-tab-${v.id}`}
-                role="tab"
-                aria-selected={isActive}
-                aria-controls={`workspace-panel-${v.id}`}
-                tabIndex={isActive ? 0 : -1}
-                onKeyDown={event => handleTabKeyDown(event, v.id)}
-                onClick={() => setActiveView(v.id)}
-                className={`px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
-                  isActive
-                    ? 'bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 text-white shadow-lg shadow-purple-500/25 border border-purple-400/30'
-                    : 'text-slate-400 hover:bg-slate-800/80 hover:text-slate-200 border border-transparent'
-                }`}
-              >
-                {v.label}
-              </button>
-            );
-          })}
-        </div>
+        <MotionConfig reducedMotion="user">
+          <motion.div
+            layoutScroll
+            role="tablist"
+            aria-label={t('navbar.workspaceViewsAria')}
+            className="max-w-7xl mx-auto flex items-center space-x-2 overflow-x-auto overflow-y-hidden px-1 py-2.5 scrollbar-none"
+          >
+            {views.map((v) => {
+              const isActive = activeView === v.id;
+              return (
+                <button
+                  key={v.id}
+                  type="button"
+                  id={`workspace-tab-${v.id}`}
+                  role="tab"
+                  aria-selected={isActive}
+                  aria-controls={`workspace-panel-${v.id}`}
+                  tabIndex={isActive ? 0 : -1}
+                  onKeyDown={event => handleTabKeyDown(event, v.id)}
+                  onClick={() => setActiveView(v.id)}
+                  className={`relative px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-colors shrink-0 border border-transparent ${
+                    isActive
+                      ? 'text-white'
+                      : 'text-slate-400 hover:bg-slate-800/80 hover:text-slate-200'
+                  }`}
+                >
+                  {isActive && (
+                    <motion.span
+                      layoutId="workspace-tab-indicator"
+                      aria-hidden="true"
+                      transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                      className="absolute inset-0 rounded-xl bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 shadow-lg shadow-purple-500/25 border border-purple-400/30"
+                    />
+                  )}
+                  <span className="relative z-10">{v.label}</span>
+                </button>
+              );
+            })}
+          </motion.div>
+        </MotionConfig>
       </div>
 
       <CorridorHealthStrip health={corridorHealth} onSelectCorridor={onSelectCorridor} />
