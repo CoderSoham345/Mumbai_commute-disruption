@@ -7,6 +7,7 @@ import React, { useState } from 'react';
 import { ScheduleRow, TrainMetadataTag } from '../types/commute';
 import { formatCount } from '../utils/formatCount';
 import { estimateCrowdComfort, estimateCrowdTrend, inferRailDirection, type CrowdLevel } from '../utils/crowdComfort';
+import { CrowdLevelInfo } from './CrowdLevelInfo';
 import { TrainMetadataBadges, getScheduleMetadataTags } from './TrainMetadataBadges';
 
 const crowdStyle = {
@@ -221,7 +222,7 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
       </div>
 
       {/* Advanced Filter Toolbar: Search, Track, Direction, Crowd */}
-      <div className="bg-[#111827]/80 backdrop-blur-xl rounded-2xl p-4 border border-slate-800 shadow-xl flex flex-wrap items-center gap-4 text-xs">
+      <div className="relative z-30 bg-[#111827]/80 backdrop-blur-xl rounded-2xl p-4 border border-slate-800 shadow-xl flex flex-wrap items-center gap-4 text-xs">
         <div className="flex-1 min-w-[200px]">
           <label htmlFor="schedule-search" className="sr-only">Search schedules</label>
           <input
@@ -264,7 +265,7 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
           ))}
         </div>
 
-        <div role="group" aria-label="Filter schedules by crowd level" className="flex items-center space-x-2">
+        <div role="group" aria-label="Filter schedules by crowd level" className="relative z-40 flex items-center space-x-2">
           <span className="text-slate-400 font-bold">Crowd:</span>
           {(['All', 'Low', 'Moderate', 'High'] as const).map(c => (
             <button
@@ -277,6 +278,7 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
               {c}
             </button>
           ))}
+          <CrowdLevelInfo />
         </div>
 
         <div role="group" aria-label="Filter schedules by coach or special" className="flex flex-wrap items-center gap-1.5">
