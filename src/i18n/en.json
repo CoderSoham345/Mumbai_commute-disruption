@@ -328,5 +328,11 @@
       "bestNote": "Feeder fares vary by route & distance slab.",
       "indicativeNote": "Indicative estimates only — actual fares may vary by route, distance slab, and operator updates."
     }
+  },
+  "map": {
+    "copyStationLink": "Copy Link",
+    "copyStationLinkAria": "Copy link to {{station}} station",
+    "stationLinkCopied": "Link copied!",
+    "stationLinkCopyFailed": "Could not copy link. Please copy it manually."
   }
 }

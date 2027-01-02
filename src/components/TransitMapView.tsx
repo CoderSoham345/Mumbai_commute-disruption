@@ -10,9 +10,25 @@ import { WaterloggingDetails, WaterloggingLayer, WaterloggingLegend } from './Wa
 import { MapPopover } from './MapPopover';
 import { usableHotspots } from '../data/waterloggingHotspots';
 import { copyTextToClipboard } from '../utils/clipboard';
+import { buildStationShareUrl } from '../hooks/useRouteQuerySync';
+import { useI18n } from '../i18n/I18nContext';
 import { clampMapScale, zoomMapAtPoint } from '../utils/mapTransform';
 import { MAP_CORRIDORS, CORRIDOR_CHIP_LABELS, allCorridorsActive, isSoloed, soloCorridor, toggleCorridor, type MapCorridor } from '../utils/corridorFilter';
-import { MapPin, ArrowRight, ShieldAlert, X, Train, Clock, AlertTriangle, Layers, Info, Check, ZoomIn, ZoomOut, RotateCcw, Bus, Crosshair } from 'lucide-react';
+import { MapPin, ArrowRight, ShieldAlert, X, Train, Clock, AlertTriangle, Layers, Info, Check, Link2, ZoomIn, ZoomOut, RotateCcw, Bus, Crosshair } from 'lucide-react';
+
+const DEFAULT_STATION_ID = 'Kurla';
+
+function findStationByQuery(search: string) {
+  const requested = new URLSearchParams(search).get('station')?.trim().toLowerCase();
+  if (!requested) return undefined;
+  return SCHEMATIC_NODES.find(
+    (node) => node.id.toLowerCase() === requested || node.name.toLowerCase() === requested,
+  );
+}
+
+export function resolveStationFromQuery(search: string): string {
+  return findStationByQuery(search)?.id ?? DEFAULT_STATION_ID;
+}
 
 interface TransitMapViewProps {
   origin: string;
@@ -77,9 +93,20 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
   const [openHotspot, setOpenHotspot] = useState<{ id: string; marker: SVGGElement } | null>(null);
   const closeHotspot = useCallback(() => setOpenHotspot(null), []);
   const toggleHotspot = (id: string, marker: SVGGElement) => setOpenHotspot(current => current?.id === id ? null : { id, marker });
-  const [activeStationId, setActiveStationId] = useState<string>('Kurla');
+  const { t } = useI18n();
+  const [deepLinkStationId] = useState<string | null>(() =>
+    typeof window === 'undefined' ? null : (findStationByQuery(window.location.search)?.id ?? null),
+  );
+  const [activeStationId, setActiveStationId] = useState<string>(() =>
+    typeof window === 'undefined' ? DEFAULT_STATION_ID : resolveStationFromQuery(window.location.search),
+  );
   const [hoveredStationId, setHoveredStationId] = useState<string | null>(null);
   const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [linkCopied, setLinkCopied] = useState(false);
+  const [linkCopyError, setLinkCopyError] = useState('');
+  const copyTimerRef = useRef<number | null>(null);
+  const copyRequestRef = useRef(0);
+  const isMountedRef = useRef(true);
   const inspectorRef = useRef<HTMLDivElement>(null);
   const stationRefs = useRef(new Map<string, SVGGElement>());
 
@@ -109,6 +136,56 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
     const restoreFocus = inspectorRef.current?.contains(document.activeElement);
     setInspectorOpen(false);
     if (restoreFocus) stationRefs.current.get(activeStationNode.id)?.focus();
+  };
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!deepLinkStationId) return;
+    stationRefs.current.get(deepLinkStationId)?.focus();
+  }, [deepLinkStationId]);
+
+  useEffect(() => {
+    copyRequestRef.current += 1;
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
+    setLinkCopied(false);
+    setLinkCopyError('');
+  }, [activeStationNode.id]);
+
+  const handleCopyStationLink = async () => {
+    const requestId = ++copyRequestRef.current;
+    setLinkCopied(false);
+    setLinkCopyError('');
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
+
+    const result = await copyTextToClipboard(buildStationShareUrl(activeStationNode.id));
+    if (!isMountedRef.current || requestId !== copyRequestRef.current) return;
+
+    if (result.ok) {
+      setLinkCopied(true);
+      copyTimerRef.current = window.setTimeout(() => {
+        if (!isMountedRef.current || requestId !== copyRequestRef.current) return;
+        setLinkCopied(false);
+        copyTimerRef.current = null;
+      }, 2000);
+    } else {
+      setLinkCopyError(t('map.stationLinkCopyFailed'));
+    }
   };
 
   useEffect(() => {
@@ -613,19 +690,45 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
           </div>
 
           {/* Working Set as Origin / Destination Buttons right at the top */}
-          <div className="grid grid-cols-2 gap-2">
+          <div className="space-y-2">
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                onClick={() => setOrigin(activeStationNode.name)}
+                className="py-2.5 px-3 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:opacity-95 text-white font-bold text-xs shadow-md transition-all text-center cursor-pointer"
+              >
+                Set as Origin
+              </button>
+              <button
+                onClick={() => setDestination(activeStationNode.name)}
+                className="py-2.5 px-3 rounded-xl bg-gradient-to-r from-cyan-600 to-teal-600 hover:opacity-95 text-white font-bold text-xs shadow-md transition-all text-center cursor-pointer"
+              >
+                Set as Destination
+              </button>
+            </div>
             <button
-              onClick={() => setOrigin(activeStationNode.name)}
-              className="py-2.5 px-3 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:opacity-95 text-white font-bold text-xs shadow-md transition-all text-center cursor-pointer"
+              type="button"
+              aria-label={t('map.copyStationLinkAria', { station: activeStationNode.name })}
+              onClick={() => {
+                void handleCopyStationLink();
+              }}
+              className="w-full py-2 px-3 rounded-xl bg-[#0b0f19] hover:bg-slate-800 border border-slate-700 text-slate-200 font-bold text-xs transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              Set as Origin
+              {linkCopied ? (
+                <Check className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+              ) : (
+                <Link2 className="w-3.5 h-3.5 text-indigo-400" aria-hidden="true" />
+              )}
+              <span>{linkCopied ? t('map.stationLinkCopied') : t('map.copyStationLink')}</span>
             </button>
-            <button
-              onClick={() => setDestination(activeStationNode.name)}
-              className="py-2.5 px-3 rounded-xl bg-gradient-to-r from-cyan-600 to-teal-600 hover:opacity-95 text-white font-bold text-xs shadow-md transition-all text-center cursor-pointer"
-            >
-              Set as Destination
-            </button>
+            {(linkCopied || linkCopyError) && (
+              <p
+                role="status"
+                aria-live="polite"
+                className={`text-[11px] font-medium ${linkCopyError ? 'text-rose-400' : 'text-emerald-400'}`}
+              >
+                {linkCopyError || t('map.stationLinkCopied')}
+              </p>
+            )}
           </div>
 
           <div className="space-y-4 text-xs">

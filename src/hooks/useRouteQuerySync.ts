@@ -68,6 +68,18 @@ export function buildRouteShareUrl(
   return `${baseUrl}${query ? `?${query}` : ''}${hash}`;
 }
 
+export function buildStationShareUrl(stationId: string): string {
+  const params = new URLSearchParams();
+  params.set('tab', 'map');
+  params.set('station', stationId.trim().toLowerCase());
+
+  const baseUrl = typeof window === 'undefined'
+    ? 'https://auramumbaicommute.vercel.app/'
+    : `${window.location.origin}${window.location.pathname}`;
+  const hash = typeof window === 'undefined' ? '' : window.location.hash;
+  return `${baseUrl}?${params.toString()}${hash}`;
+}
+
 export function useRouteQuerySync(
   origin: string,
   destination: string,
@@ -75,7 +87,12 @@ export function useRouteQuerySync(
   weatherMode: WeatherMode
 ): void {
   useEffect(() => {
+    const existing = new URLSearchParams(window.location.search);
     const params = new URLSearchParams();
+    const tab = existing.get('tab');
+    const station = existing.get('station');
+    if (tab) params.set('tab', tab);
+    if (station) params.set('station', station);
     if (origin) params.set('origin', origin);
     if (destination) params.set('dest', destination);
     if (validTime(travelTime)) params.set('time', travelTime.trim());
