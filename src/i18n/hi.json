@@ -62,7 +62,15 @@
     "linkCopied": "लिंक कॉपी किया गया!",
     "exportShareTitle": "वर्तमान मार्ग मापदंडों के साथ साझा करने योग्य लिंक कॉपी करें",
     "apiSettingsAria": "बैकएंड API कॉन्फ़िगर करें",
-    "apiSettingsTitle": "API सेटिंग्स"
+    "apiSettingsTitle": "API सेटिंग्स",
+    "corridorHealth": {
+      "ariaLabel": "कॉरिडोर स्थिति अवलोकन",
+      "status": {
+        "normal": "सामान्य",
+        "delayed": "विलंबित",
+        "disrupted": "बाधित"
+      }
+    }
   },
   "workbench": {
     "sectionTitle": "यात्रा योजनाकार और समय चयनकर्ता",

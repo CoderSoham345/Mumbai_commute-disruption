@@ -12,6 +12,9 @@ import { buildRouteShareUrl } from '../hooks/useRouteQuerySync';
 import { computeJourneyDirection } from '../utils/direction';
 import { useI18n } from '../i18n/I18nContext';
 import { LanguageSwitcher } from './LanguageSwitcher';
+import { CorridorHealthStrip } from './CorridorHealthStrip';
+import type { MapCorridor } from '../utils/corridorFilter';
+import type { CorridorHealthItem } from '../utils/corridorHealth';
 
 interface NavbarProps {
   activeView: number;
@@ -23,6 +26,8 @@ interface NavbarProps {
   weatherMode: WeatherMode;
   onOpenSettings: () => void;
   onOpenDraft: () => void;
+  corridorHealth: readonly CorridorHealthItem[];
+  onSelectCorridor: (corridor: MapCorridor) => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -35,6 +40,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   weatherMode,
   onOpenSettings,
   onOpenDraft,
+  corridorHealth,
+  onSelectCorridor,
 }) => {
   const { t } = useI18n();
   const [shareCopied, setShareCopied] = useState(false);
@@ -187,6 +194,8 @@ export const Navbar: React.FC<NavbarProps> = ({
           })}
         </div>
       </div>
+
+      <CorridorHealthStrip health={corridorHealth} onSelectCorridor={onSelectCorridor} />
     </header>
   );
 };

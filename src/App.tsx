@@ -10,7 +10,7 @@ import {
   recordLockedTrip,
   type LockedTripEntry,
 } from './utils/commuteHistory';
-import React, { lazy, Suspense, useState, useEffect, useLayoutEffect, useRef } from 'react';
+import React, { lazy, Suspense, useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { getInitialRouteState, useRouteQuerySync } from './hooks/useRouteQuerySync';
 import { useDocumentMeta } from './hooks/useDocumentMeta';
 import { 
@@ -46,6 +46,8 @@ import { DisruptionDraftPanel } from './components/DisruptionDraftPanel';
 import { InstallBanner } from './components/InstallBanner';
 import { UndoToast } from './components/UndoToast';
 import { I18nProvider, useI18n } from './i18n/I18nContext';
+import { deriveCorridorHealth } from './utils/corridorHealth';
+import type { MapCorridor } from './utils/corridorFilter';
 
 // Secondary tabs load on first visit; the Route Workbench stays in the main bundle.
 const TransitMapView = lazy(() => import('./components/TransitMapView').then((m) => ({ default: m.TransitMapView })));
@@ -89,6 +91,9 @@ function AppShell() {
   const [bufferMinutes, setBufferMinutes] = useState<number>(30);
   const [modeFilter, setModeFilter] = useState<CommuteModeFilter>('All');
   const [rawAdvisoriesText, setRawAdvisoriesText] = useState(SUNDAY_MEGA_BLOCK_PACK);
+  const corridorHealth = useMemo(() => deriveCorridorHealth(rawAdvisoriesText), [rawAdvisoriesText]);
+  const [mapCorridorFocus, setMapCorridorFocus] = useState<{ corridor: MapCorridor; nonce: number } | null>(null);
+  const corridorFocusNonceRef = useRef(0);
 
   const [useBackend, setUseBackend] = useState(false);
   const [backendBaseUrl, setBackendBaseUrl] = useState('');
@@ -110,6 +115,11 @@ function AppShell() {
   const plannerStepNonceRef = useRef(0);
   const [undoSnapshot, setUndoSnapshot] = useState<PlannerSnapshot | null>(null);
   const undoTimerRef = useRef<number | null>(null);
+
+  const handleSelectCorridor = (corridor: MapCorridor) => {
+    setMapCorridorFocus({ corridor, nonce: ++corridorFocusNonceRef.current });
+    setActiveView(2);
+  };
 
   const handleSwapStations = () => {
     setOrigin(destination);
@@ -342,6 +352,8 @@ function AppShell() {
             weatherMode={weatherMode}
             onOpenSettings={() => setShowApiSettings(true)}
             onOpenDraft={() => setShowDraftPanel(true)}
+            corridorHealth={corridorHealth}
+            onSelectCorridor={handleSelectCorridor}
           />
 
           <HealthBanner
@@ -475,6 +487,7 @@ function AppShell() {
               mapAlerts={analysisResult?.mapAlerts || []}
               timeShifts={analysisResult?.timeShifts || []}
               weatherMode={weatherMode}
+              focusRequest={mapCorridorFocus}
             />
           )}
           </section>
