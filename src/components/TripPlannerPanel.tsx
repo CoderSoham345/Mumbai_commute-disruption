@@ -42,6 +42,7 @@ import { getRouteTransferTips } from '../utils/transferTips';
 import { countIntermediateStops } from '../utils/stopCount';
 import { estimateFares } from '../utils/fareEstimator';
 import { buildCandidateDepartures } from '../utils/candidateDepartures';
+import { filterByDirectness } from '../utils/directnessFilter';
 
 const CROWD_BADGE_CLASSES: Record<CrowdLevel, string> = {
   Low: 'bg-emerald-950/60 text-emerald-300 border-emerald-800',
@@ -101,6 +102,7 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
   const [copyErrorTripId, setCopyErrorTripId] = useState<string | null>(null);
   const [fareOpen, setFareOpen] = useState<boolean>(false);
   const [fareView, setFareView] = useState<'rail' | 'best'>(modeFilter === 'BEST' ? 'best' : 'rail');
+  const [directOnly, setDirectOnly] = useState<boolean>(false);
   const copyTimerRef = useRef<number | null>(null);
   const isMountedRef = useRef(true);
   const lastHandledStepNonceRef = useRef<number | null>(null);
@@ -268,6 +270,14 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
     formatTime: formatClock,
   });
   const candidateSchedules = candidateDepartures.candidates;
+  const directnessResult = filterByDirectness(candidateSchedules, {
+    origin,
+    destination,
+    directOnly,
+  });
+  const visibleSchedules = directnessResult.visibleCandidates;
+  const isDirectFilteredEmpty =
+    candidateDepartures.kind !== 'filtered-out' && directOnly && visibleSchedules.length === 0;
   const activeDeparture =
     selectedTrip && travelTime.trim()
       ? travelTime
@@ -540,9 +550,30 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
         {/* STEP 2 — Choose Your Ride */}
         {plannerStep === 2 && (
           <div className="space-y-4 animate-fadeIn pt-2">
-            <div className="flex items-center justify-between">
-              <span ref={chooseRideHeadingRef} tabIndex={-1} className="text-xs font-bold text-slate-300">{t('planner.step2.selectCandidate', { time: travelTime })}</span>
-              <button onClick={() => setPlannerStep(1)} className="text-xs text-indigo-400 font-bold hover:underline">{t('planner.actions.backToStep1')}</button>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span ref={chooseRideHeadingRef} tabIndex={-1} className="text-xs font-bold text-slate-300">{t('planner.step2.selectCandidate', { time: travelTime })}</span>
+                <span
+                  data-testid="step2-route-count"
+                  className="px-2 py-0.5 rounded-full bg-slate-800/80 border border-slate-700 text-[10px] font-bold text-slate-300"
+                >
+                  {visibleSchedules.length === 1
+                    ? t('planner.step2.visibleCountOne', { count: 1 })
+                    : t('planner.step2.visibleCountMany', { count: visibleSchedules.length })}
+                </span>
+              </div>
+              <div className="flex items-center gap-3">
+                <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={directOnly}
+                    onChange={(e) => setDirectOnly(e.target.checked)}
+                    className="rounded border-slate-600 bg-[#0b0f19] text-indigo-500 focus:ring-indigo-500"
+                  />
+                  <span>{t('planner.step2.directOnlyLabel')}</span>
+                </label>
+                <button onClick={() => setPlannerStep(1)} className="text-xs text-indigo-400 font-bold hover:underline">{t('planner.actions.backToStep1')}</button>
+              </div>
             </div>
 
 
@@ -573,9 +604,34 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
                   {t('planner.actions.resetFilters')}
                 </button>
               </div>
+            ) : isDirectFilteredEmpty ? (
+              <div
+                role="status"
+                data-testid="direct-only-empty-state"
+                className="p-5 rounded-2xl bg-[#0b0f19] border border-slate-800 text-center space-y-3"
+              >
+                <p className="text-sm font-bold text-white">{t('planner.step2.noDirectTitle')}</p>
+                <p className="text-xs text-slate-400">{t('planner.step2.noDirectBody')}</p>
+                {directnessResult.nearestOneTransfer && (
+                  <div className="mx-auto max-w-md rounded-xl bg-indigo-950/40 border border-indigo-800/60 px-3.5 py-2.5 text-xs text-indigo-200">
+                    {t('planner.step2.nearestOneTransfer', {
+                      hub: directnessResult.nearestOneTransfer.hubName,
+                      line: directnessResult.nearestOneTransfer.schedule.lineOrRoute,
+                      time: directnessResult.nearestOneTransfer.schedule.adjustedDeparture,
+                    })}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setDirectOnly(false)}
+                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition-colors"
+                >
+                  {t('planner.step2.showTransferRoutes')}
+                </button>
+              </div>
             ) : (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              {candidateSchedules.map((sch) => {
+              {visibleSchedules.map((sch) => {
                 const isSelected = ride?.id === sch.id;
                 const departure = parseClock(sch.adjustedDeparture);
                 const atRisk = departure !== null && modeFilter !== 'BEST' &&
@@ -683,7 +739,7 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
 
             <button
               onClick={handleLockPlan}
-              disabled={candidateDepartures.kind === 'filtered-out'}
+              disabled={candidateDepartures.kind === 'filtered-out' || isDirectFilteredEmpty}
               className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:opacity-95 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-xs shadow-lg transition-all flex items-center justify-center space-x-2"
             >
               <CheckCircle2 className="w-4 h-4" />
