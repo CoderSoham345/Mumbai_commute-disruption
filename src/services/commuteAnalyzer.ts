@@ -8,6 +8,10 @@ import type { WaterloggingHotspot } from '../data/waterloggingHotspots';
 import { BEST_BUS_ROUTES, CORRIDOR_STATIONS, SUNDAY_MEGA_BLOCK_PACK, WEEKDAY_PEAK_PACK } from '../data/mumbaiTransitData';
 
 import { uniqueIncidents } from '../utils/advisories.js';
+ feat/multilingual-advisory-keywords
+import { STATION_NAMES } from '../data/stationNames';
+
+ main
 
 export { CORRIDOR_STATIONS, SUNDAY_MEGA_BLOCK_PACK, WEEKDAY_PEAK_PACK };
 export const QUICK_PRESETS = [
@@ -47,15 +51,60 @@ for (const [line, stations] of Object.entries(CORRIDOR_STATIONS)) for (const sta
   const list = stationCorridors.get(station.toLowerCase()) ?? [];
   list.push(corridorOrder[line] ?? 'General'); stationCorridors.set(station.toLowerCase(), list);
 }
+ feat/multilingual-advisory-keywords
+// Longest names first, so a short station name never replaces part of a longer one.
+const DEVANAGARI_STATIONS = Object.entries(STATION_NAMES)
+  .flatMap(([english, names]) => [names.mr, names.hi, ...(names.aliases ?? [])]
+    .filter(name => /[\u0900-\u097F]/.test(name))
+    .map(name => [name.normalize('NFC'), english] as const))
+  .sort((a, b) => b[0].length - a[0].length);
+
+const DAY_PERIODS = 'सकाळी|सुबह|दुपारी|दोपहर|संध्याकाळी|सायंकाळी|शाम|रात्री|रात';
+
+/** Rewrites Marathi/Hindi stations, digits, times and ranges into the forms the parser reads. */
+export function normalizeMultilingual(raw: string): string {
+  let text = raw.normalize('NFC');
+  if (!/[\u0900-\u097F]/.test(text)) return text;
+  text = text.replace(/[०-९]/g, digit => String(digit.charCodeAt(0) - 0x966));
+  for (const [local, english] of DEVANAGARI_STATIONS) text = text.split(local).join(english);
+
+  // "दुपारी ३.००" -> "03:00 PM"
+  text = text.replace(new RegExp(`(${DAY_PERIODS})\\s*(\\d{1,2})(?:[:.](\\d{2}))?(?!\\d)(?:\\s*(?:वाजता|बजे))?`, 'g'), (_m, period: string, h: string, m?: string) => {
+    const hour = Number(h);
+    const pm = /रात/.test(period) ? hour >= 6 && hour < 12 : !/सकाळी|सुबह/.test(period);
+    return `${h.padStart(2, '0')}:${m ?? '00'} ${pm ? 'PM' : 'AM'}`;
+  });
+  // "11.00" or "3:00" without a day period -> "11:00" / "03:00" (dates such as 01.01.2027 are left alone)
+  text = text.replace(/(?<![\d.:])([01]?\d|2[0-3])[.:]([0-5]\d)(?![.:]?\d)/g, (_m, h: string, m: string) => `${h.padStart(2, '0')}:${m}`);
+  // "Matunga ते Mulund दरम्यान" / "Matunga से Mulund के बीच" -> "between Matunga and Mulund"
+  text = text.replace(/([A-Z][A-Za-z ]*?)\s*(?:ते|से)\s+([A-Z][A-Za-z ]*?)\s*(?:स्थानकां?(?:च्या)?\s*|स्टेशनों\s*)?(?:दरम्यान|के\s+बीच|मधील)/g, 'between $1 and $2 during ');
+  return text;
+}
+
+export const inferCorridor = (raw: string): CorridorType => {
+  const t = normalizeMultilingual(raw).toLowerCase();
+  if (/\bbest\b|\bbus\b|route\s*(398|496|311|a-422)|बेस्ट\s*(?:बस|मार्ग)/i.test(t)) return 'BEST';
+  if (/western|churchgate|borivali|goregaon|पश्चिम\s*(?:रेल|मार्ग|लाईन|लाइन)/.test(t)) return 'Western';
+  if (/ट्रान्स[\s-]*हार्बर|ट्रांस[\s-]*हार्बर/.test(t)) return 'Trans-Harbour';
+  if (/harbour|mankhurd|vashi|panvel|हार्बर/.test(t)) return 'Harbour';
+
 export const inferCorridor = (text: string): CorridorType => {
   const t = text.toLowerCase();
   if (/\bbest\b|\bbus\b|route\s*(398|496|311|a-422)/i.test(t)) return 'BEST';
   if (/western|churchgate|borivali|goregaon/.test(t)) return 'Western';
   if (/harbour|mankhurd|vashi|panvel/.test(t)) return 'Harbour';
+ main
   if (/trans.harbour|airoli/.test(t)) return 'Trans-Harbour';
   return 'Central';
 };
-const inferSeverity = (text: string): SeverityType => /block/i.test(text) ? 'Block' : /cancel|suspend/i.test(text) ? 'Cancellation' : /divert|rerout/i.test(text) ? 'Diversion' : /delay|slow|snag|bunch/i.test(text) ? 'Delay' : 'Maintenance';
+const inferSeverity = (text: string): SeverityType => {
+  const t = text.normalize('NFC').toLowerCase();
+  if (/block|ब्लॉक/.test(t)) return 'Block';
+  if (/cancel|suspend|रद्द|निरस्त/.test(t)) return 'Cancellation';
+  if (/divert|rerout|वळव|डायवर्ट|मार्ग\s*(?:बदल|परिवर्तन)/.test(t)) return 'Diversion';
+  if (/delay|slow|snag|bunch|waterlog|जलभराव|जलजमाव|पानी\s*(?:भर|जम)|पाणी\s*(?:साच|तुंब)|उशिर|उशीर|विलंब|विलम्ब|देरी/.test(t)) return 'Delay';
+  return 'Maintenance';
+};
 function extractWindow(text: string): { start: string; end: string } | null {
   const times = [...text.matchAll(/(?<![\w:])\d{1,2}:\d{1,2}(?:\s*(?:AM|PM))?(?![\w:])/gi)];
   if (times.length < 2) return null;
@@ -198,8 +247,8 @@ export function assessBestFeeders(origin: string, destination: string, routes: B
     const note = route.status === 'CURTAILED'
       ? (servesTrip ? 'Curtailed: now runs only to ' + servedStops[servedStops.length - 1] + (dropped.length ? ' (no service to ' + dropped.join(', ') + ')' : '') + '.' : 'Curtailed: no longer reaches ' + (has(servedStops, d) ? origin : destination) + '. Not recommended for this trip.')
       : route.status === 'DIVERTED' && route.diversion
-      ? 'Diverted via ' + route.diversion.via + ' (' + route.diversion.reason + '). Allow extra travel time.'
-      : 'Running on the normal route.';
+        ? 'Diverted via ' + route.diversion.via + ' (' + route.diversion.reason + '). Allow extra travel time.'
+        : 'Running on the normal route.';
     return { routeNo: route.routeNo, name: route.name, serviceType: route.serviceType, status: route.status, servedStops, diversion: route.diversion, servesTrip, recommended: false, note };
   });
   const order = (a: FeederAssessment) => STATUS_RANK[a.status] + (a.servesTrip ? 0 : 10) + (candidates.some(r => r.routeNo === a.routeNo) ? 0 : 5);
@@ -246,12 +295,12 @@ function applyMonsoonRisk(result: AnalysisResult, request: AnalyzeInput, dep: nu
   const reroutes = result.reroutes
     .map(option => option.type === 'Train' && railExtra > 0
       ? {
-          ...option,
-          travelTimeMins: option.travelTimeMins + railExtra,
-          delayMins: option.delayMins + railExtra,
-          disruptionExposure: 'Medium' as const,
-          tradeOff: `${option.tradeOff} (+${railExtra}m monsoon delay)`,
-        }
+        ...option,
+        travelTimeMins: option.travelTimeMins + railExtra,
+        delayMins: option.delayMins + railExtra,
+        disruptionExposure: 'Medium' as const,
+        tradeOff: `${option.tradeOff} (+${railExtra}m monsoon delay)`,
+      }
       : option)
     .sort((a, b) => a.travelTimeMins - b.travelTimeMins);
 
@@ -314,9 +363,10 @@ export function analyzeCommuteLocal(request: AnalyzeInput): AnalysisResult {
   const sharedCorridors = originCorridors.filter(c => destinationCorridors.includes(c));
   const routeCorridors = new Set(sharedCorridors.length ? sharedCorridors : [...originCorridors, ...destinationCorridors]);
   for (const [i, text] of chunks.entries()) {
-    const corridor = inferCorridor(text), window = extractWindow(text), segment = segmentFor(text);
-    const direction = parseAdvisoryDirection(text);
-    const trackType = parseAdvisoryTrackType(text);
+    const parsed = normalizeMultilingual(text);
+    const corridor = inferCorridor(parsed), window = extractWindow(parsed), segment = segmentFor(parsed);
+    const direction = parseAdvisoryDirection(parsed);
+    const trackType = parseAdvisoryTrackType(parsed);
     const item = { id: `adv-${i + 1}`, rawText: text, corridor, severity: inferSeverity(text), trackType, direction, affectedSegment: segment ?? { from: '', to: '' }, timeWindow: { start: window?.start ?? '', end: window?.end ?? '', isSpecified: Boolean(window) }, summary: text.slice(0, 120) };
     let reason: string | null = null;
     if (window) {
@@ -375,8 +425,10 @@ export function analyzeCommuteLocal(request: AnalyzeInput): AnalysisResult {
   const recommendedFeeder = feederRoutes.find(f => f.recommended);
   const feederBuffer = recommendedFeeder ? calculateFeederBuffer(recommendedFeeder.routeNo, dep) : 0;
   const bestOption = recommendedFeeder
-    ? { name: `BEST bus ${recommendedFeeder.routeNo}`, type: 'BEST' as const, travelTimeMins: 55 + feederBuffer, delayMins: feederBuffer, peakBufferMins: feederBuffer, disruptionExposure: recommendedFeeder.status === 'DIVERTED' ? 'Medium' as const : 'None' as const, feederRouteNo: recommendedFeeder.routeNo, feederServiceType: recommendedFeeder.serviceType, feederStatus: recommendedFeeder.status,
-        tradeOff: recommendedFeeder.status === 'DIVERTED' ? `Route ${recommendedFeeder.routeNo} is diverted: ${recommendedFeeder.note}` : feederBuffer > 0 ? `Avoids railway disruptions; includes +${feederBuffer}m peak-hour road congestion buffer.` : 'Avoids railway disruptions; road traffic may vary.' }
+    ? {
+      name: `BEST bus ${recommendedFeeder.routeNo}`, type: 'BEST' as const, travelTimeMins: 55 + feederBuffer, delayMins: feederBuffer, peakBufferMins: feederBuffer, disruptionExposure: recommendedFeeder.status === 'DIVERTED' ? 'Medium' as const : 'None' as const, feederRouteNo: recommendedFeeder.routeNo, feederServiceType: recommendedFeeder.serviceType, feederStatus: recommendedFeeder.status,
+      tradeOff: recommendedFeeder.status === 'DIVERTED' ? `Route ${recommendedFeeder.routeNo} is diverted: ${recommendedFeeder.note}` : feederBuffer > 0 ? `Avoids railway disruptions; includes +${feederBuffer}m peak-hour road congestion buffer.` : 'Avoids railway disruptions; road traffic may vary.'
+    }
     : { name: 'BEST bus route', type: 'BEST' as const, travelTimeMins: 55, delayMins: 0, peakBufferMins: 0, disruptionExposure: 'High' as const, tradeOff: 'No BEST feeder currently serves this trip (affected routes are curtailed). Use rail or another route.' };
   const rerouteOptions = [
     { name: 'Fast Local', type: 'Train' as const, travelTimeMins: 45, delayMins: impacted ? 10 : 0, disruptionExposure: 'Low' as const, tradeOff: 'Faster rail alternative where available.' },
@@ -477,13 +529,16 @@ export async function analyzeCommuteClient(input: { origin: string; destination:
   let apiError: AnalyzeApiError | undefined;
   if (input.useBackend) try {
     const response = await fetch(`${input.backendBaseUrl.replace(/\/+$/, '')}/api/analyze`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: input.signal });
+    input.signal?.throwIfAborted();
     if (!response.ok) {
       const bodyText = await response.text().catch(() => '');
+      input.signal?.throwIfAborted();
       apiError = mapAnalyzeHttpError(response.status, bodyText);
       console.warn('Backend unavailable; using local analyzer.', apiError.message);
       return { ...analyzeCommuteLocal({ ...payload }), engineMode: 'fallback', apiError };
     }
     const rawText = await response.text();
+    input.signal?.throwIfAborted();
     let parsed: unknown;
     try {
       parsed = JSON.parse(rawText);

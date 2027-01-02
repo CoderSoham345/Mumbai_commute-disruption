@@ -184,6 +184,7 @@ test('LanguageSwitcher updates navbar tabs immediately and persists selection ac
           travelTime: '12:30 PM',
           weatherMode: 'normal',
           onOpenSettings: noop,
+          onOpenDraft: noop,
         }),
         React.createElement(OverviewWorkbench, {
           origin: 'Bhandup',

@@ -4,7 +4,17 @@
  */
 
 import { addStationAnalysis, frequentStations, loadStationCounts } from './utils/frequentStations';
+ feat/284-commute-streak-weekly-summary
+import {
+  clearCommuteHistory,
+  loadCommuteHistory,
+  recordLockedTrip,
+  type LockedTripEntry,
+} from './utils/commuteHistory';
 import React, { lazy, Suspense, useState, useEffect, useRef } from 'react';
+
+import React, { lazy, Suspense, useState, useEffect, useLayoutEffect, useRef } from 'react';
+ main
 import { getInitialRouteState, useRouteQuerySync } from './hooks/useRouteQuerySync';
 import { useDocumentMeta } from './hooks/useDocumentMeta';
 import { 
@@ -18,7 +28,7 @@ import { HealthBanner } from './components/HealthBanner';
 import { AdvisoryTimeline } from './components/AdvisoryTimeline';
 import { useHealthCheck } from './hooks/useHealthCheck';
 import { useAdvisoryTimeline } from './hooks/useAdvisoryTimeline';
-import { SLIDER_DEBOUNCE_MS, TEXT_DEBOUNCE_MS, useDebounce } from './hooks/useDebounce';
+import { scheduleDebounced, SLIDER_DEBOUNCE_MS, TEXT_DEBOUNCE_MS, useDebounce } from './hooks/useDebounce';
 import { copyTextToClipboard } from './utils/clipboard';
 import { formatDebugSnapshotJson } from './utils/debugSnapshot';
 import { workspaceShortcut } from './utils/workspaceAccessibility';
@@ -26,12 +36,17 @@ import { KeyboardShortcuts } from './components/KeyboardShortcuts';
 import { routeStatus } from './utils/routeStatus';
 import { areSameStation } from './utils/stationSelect';
 import {
+  loadMonsoonNudgeDismissed,
+  saveMonsoonNudgeDismissed,
+} from './utils/monsoonNudge';
+import {
   createDefaultPlannerSnapshot,
   PlannerSnapshot,
   UNDO_TOAST_DURATION_MS,
 } from './utils/workbenchReset';
 import { OverviewWorkbench } from './components/OverviewWorkbench';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { DisruptionDraftPanel } from './components/DisruptionDraftPanel';
 import { InstallBanner } from './components/InstallBanner';
 import { UndoToast } from './components/UndoToast';
 import { I18nProvider, useI18n } from './i18n/I18nContext';
@@ -72,8 +87,8 @@ function AppShell() {
   const [weatherMode, setWeatherMode] = useState<WeatherMode>(initialRoute.weatherMode);
   useRouteQuerySync(origin, destination, travelTime, weatherMode);
   useDocumentMeta(origin, destination, travelTime);
-  const latestRequest = useRef(0);
-  const shouldScrollResultsRef = useRef(false);
+  const [manualRun, setManualRun] = useState(0);
+  const [autoRefreshRun, setAutoRefreshRun] = useState(0);
   const [resultsFocusTrigger, setResultsFocusTrigger] = useState(0);
   const [bufferMinutes, setBufferMinutes] = useState<number>(30);
   const [modeFilter, setModeFilter] = useState<CommuteModeFilter>('All');
@@ -82,21 +97,22 @@ function AppShell() {
   const [useBackend, setUseBackend] = useState(false);
   const [backendBaseUrl, setBackendBaseUrl] = useState('');
   const [showApiSettings, setShowApiSettings] = useState(false);
+  const [showDraftPanel, setShowDraftPanel] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState<'idle' | 'checking' | 'connected' | 'offline'>('idle');
   const health = useHealthCheck({ baseUrl: useBackend ? backendBaseUrl : '', enabled: true });
 
   const [analysisResult, setAnalysisResult] = useState<AnalysisResult | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const activeRequestRef = useRef<AbortController | null>(null);
-
-  const debouncedOrigin = useDebounce(origin, TEXT_DEBOUNCE_MS);
-  const debouncedDestination = useDebounce(destination, TEXT_DEBOUNCE_MS);
-  const debouncedTravelTime = useDebounce(travelTime, TEXT_DEBOUNCE_MS);
-  const debouncedBufferMinutes = useDebounce(bufferMinutes, SLIDER_DEBOUNCE_MS);
+  const previousInputs = useRef({ origin, destination, travelTime, modeFilter, bufferMinutes, rawAdvisoriesText, manualRun });
   const debouncedAdvisoriesText = useDebounce(rawAdvisoriesText, TEXT_DEBOUNCE_MS);
   const advisoryTimeline = useAdvisoryTimeline(debouncedAdvisoriesText);
   const [selectedTimeShift, setSelectedTimeShift] = useState<TimeShiftOption | null>(null);
   const [selectedTrip, setSelectedTrip] = useState<ScheduleRow | null>(null);
+ feat/285-monsoon-severity-nudge
+  const [monsoonNudgeDismissed, setMonsoonNudgeDismissed] = useState(loadMonsoonNudgeDismissed);
+
+  const [commuteHistory, setCommuteHistory] = useState<LockedTripEntry[]>(loadCommuteHistory);
+ main
   const [plannerStepRequest, setPlannerStepRequest] = useState<{ step: number; nonce: number } | null>(null);
   const plannerStepNonceRef = useRef(0);
   const [undoSnapshot, setUndoSnapshot] = useState<PlannerSnapshot | null>(null);
@@ -110,7 +126,7 @@ function AppShell() {
 
   useEffect(() => {
     const onWorkspaceKeyDown = (event: KeyboardEvent) => {
-      if (showApiSettings || shortcutsRef.current?.open) return;
+      if (showApiSettings || showDraftPanel || shortcutsRef.current?.open) return;
       const action = workspaceShortcut(event);
       if (!action) return;
       event.preventDefault();
@@ -132,7 +148,7 @@ function AppShell() {
     };
     window.addEventListener('keydown', onWorkspaceKeyDown);
     return () => window.removeEventListener('keydown', onWorkspaceKeyDown);
-  }, [origin, destination, weatherMode, showApiSettings, t]);
+  }, [origin, destination, weatherMode, showApiSettings, showDraftPanel, t]);
 
   const messageTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => {
@@ -150,20 +166,7 @@ function AppShell() {
     messageTimer.current = window.setTimeout(() => setAnnouncement(message), explicit ? 80 : 400);
   };
 
-  const handleAnalyze = async (focusResults = false) => {
-    window.clearTimeout(messageTimer.current);
-    if (areSameStation(origin, destination)) {
-      activeRequestRef.current?.abort();
-      activeRequestRef.current = null;
-      setIsLoading(false);
-      return;
-    }
-    if (focusResults) shouldScrollResultsRef.current = true;
-    activeRequestRef.current?.abort();
-    const controller = new AbortController();
-    activeRequestRef.current = controller;
-    const request = ++latestRequest.current;
-    setIsLoading(true);
+  const handleAnalyze = async (signal: AbortSignal, focusResults: boolean) => {
     try {
       const res = await analyzeCommute({
         origin,
@@ -175,56 +178,63 @@ function AppShell() {
         tone: 'casual',
         useBackend,
         backendBaseUrl,
-        signal: controller.signal,
+        signal,
         weatherMode,
       });
-      if (controller.signal.aborted || request !== latestRequest.current) return;
+      if (signal.aborted) return;
       setAnalysisResult(res);
       const [lastOrigin, lastDestination] = lastAnalyzedRoute.current;
       if (focusResults || origin !== lastOrigin || destination !== lastDestination) {
         setStationCounts(addStationAnalysis(stationCounts, [origin, destination]));
         lastAnalyzedRoute.current = [origin, destination];
       }
-      announce(routeStatus(res), shouldScrollResultsRef.current);
-      if (shouldScrollResultsRef.current) {
-        shouldScrollResultsRef.current = false;
+      announce(routeStatus(res), focusResults);
+      if (focusResults) {
         setResultsFocusTrigger((n) => n + 1);
       }
-      if (res.timeShifts.length > 0) {
-        const best = res.timeShifts.find(t => t.isBestWindow) || res.timeShifts[0];
-        setSelectedTimeShift(best);
-      }
-      if (res.schedules.length > 0 && !selectedTrip) {
-        setSelectedTrip(res.schedules[0]);
-      }
+      setSelectedTimeShift(res.timeShifts.find(t => t.isBestWindow) ?? res.timeShifts[0] ?? null);
+      setSelectedTrip(current => res.schedules.find(row => row.id === current?.id &&
+        row.adjustedDeparture === current.adjustedDeparture) ?? res.schedules[0] ?? null);
     } catch (err) {
-      if (controller.signal.aborted || request !== latestRequest.current) return;
-      shouldScrollResultsRef.current = false;
+      if (signal.aborted) return;
       announce(t('app.announcements.analysisFailed'), true);
       console.error(err);
     } finally {
-      if (activeRequestRef.current === controller) {
-        activeRequestRef.current = null;
-        setIsLoading(false);
-      }
+      if (!signal.aborted) setIsLoading(false);
     }
   };
 
-  useEffect(() => {
-    handleAnalyze();
+  // Cancel on the input commit, before the next debounce window opens. Each
+  // run owns its timer and signal, even when the user switches A → B → A.
+  useLayoutEffect(() => {
+    const prev = previousInputs.current;
+    previousInputs.current = { origin, destination, travelTime, modeFilter, bufferMinutes, rawAdvisoriesText, manualRun };
+    const explicit = manualRun !== prev.manualRun;
+    const stationsChanged = origin !== prev.origin || destination !== prev.destination;
+    const timeChanged = travelTime !== prev.travelTime;
+    window.clearTimeout(messageTimer.current);
+    if (stationsChanged || timeChanged || modeFilter !== prev.modeFilter) {
+      setAnalysisResult(null);
+      setSelectedTimeShift(null);
+      setSelectedTrip(current => !stationsChanged && modeFilter === prev.modeFilter &&
+        current?.adjustedDeparture === travelTime ? current : null);
+    }
+    if (areSameStation(origin, destination)) {
+      setIsLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    const textChanged = stationsChanged || timeChanged || rawAdvisoriesText !== prev.rawAdvisoriesText;
+    const delay = explicit ? 0 : textChanged ? TEXT_DEBOUNCE_MS :
+      bufferMinutes !== prev.bufferMinutes ? SLIDER_DEBOUNCE_MS : 0;
+    setIsLoading(true);
+    const cancel = scheduleDebounced(delay, () => void handleAnalyze(controller.signal, explicit));
     return () => {
-      activeRequestRef.current?.abort();
-      activeRequestRef.current = null;
+      cancel();
+      controller.abort();
     };
-  }, [
-    modeFilter,
-    debouncedOrigin,
-    debouncedDestination,
-    debouncedTravelTime,
-    debouncedBufferMinutes,
-    debouncedAdvisoriesText,
-    weatherMode,
-  ]);
+  }, [origin, destination, travelTime, modeFilter, bufferMinutes, rawAdvisoriesText, weatherMode, manualRun, autoRefreshRun]);
 
   const handleTestConnection = async () => {
     setConnectionStatus('checking');
@@ -237,7 +247,6 @@ function AppShell() {
   const handleUseBestTimeShiftInPing = () => {
     if (!selectedTimeShift) return;
     setTravelTime(selectedTimeShift.departureTime);
-    handleAnalyze();
     setActiveView(5);
   };
 
@@ -339,6 +348,7 @@ function AppShell() {
             travelTime={travelTime}
             weatherMode={weatherMode}
             onOpenSettings={() => setShowApiSettings(true)}
+            onOpenDraft={() => setShowDraftPanel(true)}
           />
 
           <HealthBanner
@@ -429,12 +439,30 @@ function AppShell() {
               }
               analysisResult={analysisResult}
               isLoading={isLoading}
-              onAnalyze={() => handleAnalyze(true)}
-              onAutoRefresh={() => handleAnalyze(false)}
+              onAnalyze={() => setManualRun(run => run + 1)}
+              onAutoRefresh={() => setAutoRefreshRun(run => run + 1)}
               resultsFocusTrigger={resultsFocusTrigger}
               weatherMode={weatherMode}
               setWeatherMode={setWeatherMode}
+              monsoonNudgeDismissed={monsoonNudgeDismissed}
+              onDismissMonsoonNudge={() => {
+                saveMonsoonNudgeDismissed();
+                setMonsoonNudgeDismissed(true);
+              }}
               onResetWorkbench={handleResetWorkbench}
+              commuteHistory={commuteHistory}
+              onClearCommuteHistory={() => setCommuteHistory(clearCommuteHistory())}
+              onRecordLockedTrip={(shiftInfo) => {
+                setCommuteHistory((prev) =>
+                  recordLockedTrip(prev, {
+                    origin,
+                    destination,
+                    departureTime: shiftInfo.departureTime,
+                    shiftedMinutes: shiftInfo.shiftedMinutes,
+                    estimatedMinutesSaved: shiftInfo.estimatedMinutesSaved,
+                  }),
+                );
+              }}
               onJumpView={(v) => setActiveView(v)}
               selectedTrip={selectedTrip}
               onSelectTrip={(trip) => { setSelectedTrip(trip); setTravelTime(trip.adjustedDeparture); }}
@@ -500,6 +528,8 @@ function AppShell() {
           </Suspense>
           </ErrorBoundary>
         </main>
+
+        <DisruptionDraftPanel open={showDraftPanel} onClose={() => setShowDraftPanel(false)} />
 
         <InstallBanner />
 

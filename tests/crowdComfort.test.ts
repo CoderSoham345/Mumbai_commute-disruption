@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { estimateCrowdComfort, inferRailDirection } from '../src/utils/crowdComfort';
+import { estimateCrowdComfort, estimateCrowdTrend, inferRailDirection } from '../src/utils/crowdComfort';
 import type { ScheduleRow } from '../src/types/commute';
 
 const train = (
@@ -112,4 +112,22 @@ test('BEST bus services are excluded from the local-train crowd heuristic', () =
     trainType: undefined,
   };
   assert.equal(estimateCrowdComfort(bus, 'Bhandup', 'CSMT'), null);
+});
+
+test('weekend caps peak-direction trains at Moderate Crowd, while the default day stays High', () => {
+  const weekend = estimateCrowdComfort(train('08:45 AM'), 'Bhandup', 'CSMT', 'weekend');
+  assert.equal(weekend?.level, 'Moderate');
+  assert.equal(weekend?.label, 'Moderate Crowd');
+  assert.match(weekend!.reason, /weekend & holiday estimate/i);
+
+  assert.equal(estimateCrowdComfort(train('08:45 AM'), 'Bhandup', 'CSMT')?.level, 'High');
+});
+
+test('weekend off-peak trains stay Low Crowd', () => {
+  assert.equal(estimateCrowdComfort(train('12:30 PM'), 'Bhandup', 'CSMT', 'weekend')?.level, 'Low');
+});
+
+test('weekend caps the crowd trend at Moderate too', () => {
+  assert.deepEqual(estimateCrowdTrend(train('07:45 AM'), 'Bhandup', 'CSMT'), ['Low', 'Low', 'High']);
+  assert.deepEqual(estimateCrowdTrend(train('07:45 AM'), 'Bhandup', 'CSMT', 'weekend'), ['Low', 'Low', 'Moderate']);
 });

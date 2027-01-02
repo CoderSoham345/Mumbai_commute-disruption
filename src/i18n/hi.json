@@ -86,7 +86,10 @@
       "presetPlaceholder": "प्रीसेट नाम...",
       "save": "सहेजें",
       "cancel": "रद्द करें",
-      "deletePresetAria": "प्रीसेट {{label}} हटाएं"
+      "deletePresetAria": "प्रीसेट {{label}} हटाएं",
+      "moveLeftAria": "{{label}} को बाएँ ले जाएँ",
+      "moveRightAria": "{{label}} को दाएँ ले जाएँ",
+      "moveAnnouncement": "{{label}} को {{total}} में से स्थान {{position}} पर ले जाया गया"
     },
     "weather": {
       "title": "मानसून / मौसम मोड",
@@ -98,7 +101,10 @@
       "lightRain": "हल्की बारिश",
       "heavyRain": "भारी बारिश",
       "waterloggingHub": "{{station}}: जलभराव केंद्र",
-      "waterloggingHubWithBuffer": "{{station}}: जलभराव केंद्र (+{{mins}} मि)"
+      "waterloggingHubWithBuffer": "{{station}}: जलभराव केंद्र (+{{mins}} मि)",
+      "monsoonNudge": "मानसून का मौसम सक्रिय है — भारी बारिश मोड पर स्विच करें?",
+      "switchToHeavyAria": "मौसम मोड को भारी बारिश पर बदलें",
+      "dismissNudgeAria": "इस सत्र के लिए मानसून सुझाव बंद करें"
     },
     "advisory": {
       "matched": "आपकी यात्रा से जुड़ी सूचनाएँ",
@@ -127,6 +133,21 @@
       "centralFast": "सेंट्रल लाइन तेज़: धीमी लाइन पर डाइवर्ट",
       "alternateSuggested": "वैकल्पिक सुझाव: {{origin}} से बेस्ट बस फ़ीडर",
       "viewSimulator": "व्यवधान अंतर और सिम्युलेटर देखें"
+    },
+    "weeklySnapshot": {
+      "ariaLabel": "साप्ताहिक यात्रा सारांश",
+      "title": "साप्ताहिक यात्रा सारांश",
+      "subtitle": "इस डिवाइस पर पिछले 7 दिन",
+      "streakBadge": "{{days}} दिन स्ट्रीक",
+      "emptyState": "अपना प्रमुख कॉरिडोर, पीक बनाम ऑफ-पीक विभाजन और प्रस्थान समय बदलने से बचे मिनट देखने के लिए एक यात्रा योजना लॉक करें।",
+      "topCorridorLabel": "प्रमुख कॉरिडोर",
+      "plannedTripsLabel": "नियोजित यात्राएँ",
+      "minutesSavedLabel": "अनुमानित बचे मिनट",
+      "minutesSavedValue": "{{mins}} मि",
+      "peakSplitLabel": "पीक बनाम ऑफ-पीक",
+      "peakSplitValue": "{{peak}} पीक · {{offPeak}} ऑफ-पीक",
+      "localOnlyNote": "केवल डिवाइस पर ऑफ़लाइन सहेजा गया",
+      "clearHistory": "इतिहास मिटाएँ"
     }
   },
   "planner": {
@@ -189,9 +210,15 @@
       "departureLabel": "प्रस्थान:",
       "durationLabel": "अवधि:",
       "mins": "{{mins}} मिनट",
+ feat/245-fast-slow-stop-count
+      "stopsLabel": "मध्यवर्ती स्टॉप्स:",
+      "stopsCount": "{{count}} स्टॉप्स",
+      "crowdDisclaimer": "भीड़ का स्तर पीक घंटों, दिशा और सेवा प्रकार पर आधारित अनुमान है — लाइव भीड़ डेटा नहीं।"
+
       "crowdDisclaimer": "भीड़ का स्तर पीक घंटों, दिशा और सेवा प्रकार पर आधारित अनुमान है — लाइव भीड़ डेटा नहीं।",
       "emptyTitle": "इस फ़िल्टर से कोई सवारी नहीं मिली",
       "emptyBody": "मौजूदा मोड फ़िल्टर इस यात्रा की सभी रवानगियाँ छिपा रहा है। ट्रेन और बसें फिर से देखने के लिए इसे रीसेट करें।"
+ main
     },
     "step3": {
       "lockedTitle": "यात्रा योजना सफलतापूर्वक लॉक हो गई!",
@@ -240,6 +267,27 @@
       "toSrOnly": "से",
       "button": "प्रस्थान बदलें",
       "buttonAria": "प्रस्थान समय {{departure}} पर बदलें"
+    },
+    "fare": {
+      "title": "अनुमानित किराया",
+      "distanceUnknown": "दूरी उपलब्ध नहीं",
+      "distanceApprox": "~{{km}} किमी",
+      "compare": "तुलना:",
+      "railOnly": "केवल रेल",
+      "bestFeeder": "BEST फीडर",
+      "railSingle": "उपनगरीय रेल (एकतरफ़ा)",
+      "secondClass": "द्वितीय श्रेणी",
+      "firstClass": "प्रथम श्रेणी",
+      "acLocal": "एसी लोकल",
+      "returnLabel": "वापसी (2x एकतरफ़ा)",
+      "monthlyPass": "मासिक पास",
+      "monthlySecond": "मासिक (द्वितीय)",
+      "monthlyFirst": "मासिक (प्रथम)",
+      "bestSingle": "BEST फीडर / बस (एकतरफ़ा)",
+      "nonAcBus": "नॉन-एसी बस",
+      "acBusTypical": "एसी बस (सामान्य)",
+      "bestNote": "फीडर किराया मार्ग और दूरी स्लैब के अनुसार बदलता है।",
+      "indicativeNote": "केवल संकेतात्मक अनुमान — वास्तविक किराया मार्ग, दूरी स्लैब और ऑपरेटर अपडेट के अनुसार बदल सकता है।"
     }
   }
 }
