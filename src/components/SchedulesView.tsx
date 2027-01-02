@@ -7,6 +7,7 @@ import React, { useState } from 'react';
 import { ScheduleRow, TrainMetadataTag } from '../types/commute';
 import { formatCount } from '../utils/formatCount';
 import { estimateCrowdComfort, estimateCrowdTrend, inferRailDirection, type CrowdLevel } from '../utils/crowdComfort';
+import { adjustScheduleRow, getDefaultServiceDay, type ServiceDay } from '../utils/serviceDay';
 import { TrainMetadataBadges, getScheduleMetadataTags } from './TrainMetadataBadges';
 
 const crowdStyle = {
@@ -43,6 +44,7 @@ export interface ScheduleFilterState {
   directionFilter: 'All' | 'Up' | 'Down';
   crowdFilter: 'All' | CrowdLevel;
   tagFilter?: ScheduleTagFilter;
+  serviceDay?: ServiceDay;
 }
 
 /** Maps unambiguous rail corridor direction to Mumbai railway Up (inbound) / Down (outbound). */
@@ -88,7 +90,7 @@ export function filterSchedules(
     }
 
     if (filters.crowdFilter !== 'All') {
-      const crowd = estimateCrowdComfort(row, origin, destination);
+      const crowd = estimateCrowdComfort(row, origin, destination, filters.serviceDay);
       if (crowd?.level !== filters.crowdFilter) return false;
     }
 
@@ -116,11 +118,13 @@ interface SchedulesViewProps {
   destination: string;
   travelTime: string;
   onSelectSchedule?: (schedule: ScheduleRow) => void;
+  /** Sets the default day type; tests pass a fixed date. */
+  now?: Date;
 }
 
 export const SchedulesView: React.FC<SchedulesViewProps> = ({
   onFiltersReset,
-  schedules, travelTime, origin, destination, onSelectSchedule,
+  schedules, travelTime, origin, destination, onSelectSchedule, now,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [serviceFilter, setServiceFilter] = useState<'All' | 'Train' | 'BEST'>('All');
@@ -128,6 +132,7 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
   const [directionFilter, setDirectionFilter] = useState<'All' | 'Up' | 'Down'>('All');
   const [crowdFilter, setCrowdFilter] = useState<'All' | CrowdLevel>('All');
   const [tagFilter, setTagFilter] = useState<ScheduleTagFilter>('All');
+  const [serviceDay, setServiceDay] = useState<ServiceDay>(() => getDefaultServiceDay(now));
   const [selectedRow, setSelectedRow] = useState<ScheduleRow | null>(null);
 
   const fallbackSchedules: ScheduleRow[] = schedules.length > 0 ? schedules : [
@@ -173,8 +178,8 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
 
   const tripDirection = getTripDirectionLabel(origin, destination);
   const visibleSchedules = filterSchedules(
-    fallbackSchedules,
-    { searchQuery, serviceFilter, trackFilter, directionFilter, crowdFilter, tagFilter },
+    fallbackSchedules.map((row) => adjustScheduleRow(row, serviceDay)),
+    { searchQuery, serviceFilter, trackFilter, directionFilter, crowdFilter, tagFilter, serviceDay },
     origin,
     destination,
   );
@@ -232,6 +237,21 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
             placeholder="Search service, time, platform, status..."
             className="w-full bg-[#0b0f19] border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />
+        </div>
+
+        <div role="group" aria-label="Timetable day type" className="flex items-center space-x-2">
+          <span className="text-slate-400 font-bold">Day:</span>
+          {(['weekday', 'weekend'] as const).map(day => (
+            <button
+              key={day}
+              type="button"
+              aria-pressed={serviceDay === day}
+              onClick={() => setServiceDay(day)}
+              className={`px-3 py-1 rounded-lg font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 ${serviceDay === day ? 'bg-indigo-600 text-white' : 'bg-[#0b0f19] text-slate-400 border border-slate-800'}`}
+            >
+              {day === 'weekday' ? 'Weekday' : 'Weekend & Holiday'}
+            </button>
+          ))}
         </div>
 
         <div role="group" aria-label="Filter schedules by track" className="flex items-center space-x-2">
@@ -304,6 +324,12 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
         </button>
       </div>
 
+      {serviceDay === 'weekend' && (
+        <p role="status" className="w-fit text-xs text-amber-300 bg-amber-950/60 border border-amber-800 rounded-2xl px-4 py-2">
+          Sunday mega blocks and reduced frequency are common. Check advisories before you travel.
+        </p>
+      )}
+
       {directionFilter !== 'All' && tripDirection === null && (
         <p role="status" className="text-xs text-amber-300 bg-amber-950/60 border border-amber-800 rounded-2xl px-4 py-2.5">
           Up/Down direction cannot be determined unambiguously for {origin} → {destination} because ScheduleRow has no per-row direction field and the stations do not resolve to a single rail corridor.
@@ -344,7 +370,7 @@ export const SchedulesView: React.FC<SchedulesViewProps> = ({
                 </tr>
               ) : (
                 visibleSchedules.map((row) => {
-                  const trend = estimateCrowdTrend(row, origin, destination);
+                  const trend = estimateCrowdTrend(row, origin, destination, serviceDay);
                   const isSelected = selectedRow?.id === row.id;
                   return (
                     <tr

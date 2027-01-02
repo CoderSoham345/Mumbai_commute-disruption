@@ -23,6 +23,7 @@ test('skips unsupported modes and invalid times', () => {
 test('schedule rows expose accessible sparklines only for the two sample trains', () => {
   const html = renderToStaticMarkup(createElement(SchedulesView, {
     schedules: [], origin: 'Bhandup', destination: 'CSMT', travelTime: '10:45 AM',
+    now: new Date(2027, 0, 4), // Monday
   }));
   assert.equal(html.match(/aria-label="Crowd trend:/g)?.length, 2);
   assert.match(html, /width="48" height="16"[^>]+role="img" aria-label="Crowd trend: easing.*now: High, in 30 minutes: Low/);

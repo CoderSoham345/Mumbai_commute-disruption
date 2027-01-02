@@ -6,6 +6,7 @@
 import { CORRIDOR_STATIONS } from '../data/mumbaiTransitData';
 import { normalizeTimeInput } from '../services/commuteAnalyzer';
 import type { ScheduleRow } from '../types/commute';
+import type { ServiceDay } from './serviceDay';
 
 export type RailDirection = 'inbound' | 'outbound' | 'unknown';
 export type CrowdLevel = 'Low' | 'Moderate' | 'High';
@@ -56,19 +57,21 @@ export function estimateCrowdComfort(
   schedule: Pick<ScheduleRow, 'mode' | 'adjustedDeparture' | 'trainType'>,
   origin: string,
   destination: string,
+  day: ServiceDay = 'weekday',
 ): CrowdComfortEstimate | null {
   if (schedule.mode !== 'Train') return null;
 
   const direction = inferRailDirection(origin, destination);
   const mins = normalizeTimeInput(schedule.adjustedDeparture);
 
-  return estimateAt(mins, direction, schedule.trainType);
+  return estimateAt(mins, direction, schedule.trainType, day);
 }
 
 export function estimateCrowdTrend(
   schedule: Pick<ScheduleRow, 'mode' | 'adjustedDeparture' | 'trainType'>,
   origin: string,
   destination: string,
+  day: ServiceDay = 'weekday',
 ) {
   if (schedule.mode !== 'Train') return null;
   const mins = normalizeTimeInput(schedule.adjustedDeparture);
@@ -76,7 +79,7 @@ export function estimateCrowdTrend(
 
   const direction = inferRailDirection(origin, destination);
   const levelAt = (offset: number) =>
-    estimateAt((mins + offset + 1440) % 1440, direction, schedule.trainType).level;
+    estimateAt((mins + offset + 1440) % 1440, direction, schedule.trainType, day).level;
   return [levelAt(-30), levelAt(0), levelAt(30)] as const;
 }
 
@@ -84,6 +87,7 @@ function estimateAt(
   mins: number | null,
   direction: RailDirection,
   trainType: ScheduleRow['trainType'],
+  day: ServiceDay,
 ): CrowdComfortEstimate {
   const serviceNote = trainType ? ` (${trainType})` : '';
 
@@ -129,6 +133,15 @@ function estimateAt(
       label: 'Moderate Crowd',
       direction,
       reason: `Counter-peak ${direction} service${serviceNote} during ${windowLabel}; estimate does not distinguish crowd levels by service type.`,
+    };
+  }
+
+  if (day === 'weekend') {
+    return {
+      level: 'Moderate',
+      label: 'Moderate Crowd',
+      direction,
+      reason: `Weekend & holiday estimate: ${direction} service${serviceNote} during ${windowLabel} is expected to be less crowded than on a weekday.`,
     };
   }
 
