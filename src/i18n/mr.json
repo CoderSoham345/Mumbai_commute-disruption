@@ -67,6 +67,14 @@
   "workbench": {
     "sectionTitle": "प्रवास नियोजक आणि वेळ निवडक",
     "advisoryHubTitle": "बुद्धिमान सूचना केंद्र",
+    "autoRefresh": {
+      "label": "ऑटो-रिफ्रेश",
+      "ariaLabel": "सूचना ऑटो-रिफ्रेश कालावधी",
+      "off": "बंद",
+      "minutes": "{{count}} मि",
+      "nextCheck": "पुढील तपासणी {{time}} मध्ये",
+      "paused": "थांबवले (टॅब लपलेला आहे)"
+    },
     "quickPacks": {
       "sundayMegaBlock": "रविवार मेगा-ब्लॉक चाचणी",
       "morningRush": "सकाळची गर्दीची वेळ",

@@ -67,6 +67,14 @@
   "workbench": {
     "sectionTitle": "यात्रा योजनाकार और समय चयनकर्ता",
     "advisoryHubTitle": "इंटेलिजेंट एडवाइज़री हब",
+    "autoRefresh": {
+      "label": "ऑटो-रिफ्रेश",
+      "ariaLabel": "सूचनाएं ऑटो-रिफ्रेश अंतराल",
+      "off": "बंद",
+      "minutes": "{{count}} मि",
+      "nextCheck": "अगली जांच {{time}} में",
+      "paused": "रुका हुआ (टैब छिपा है)"
+    },
     "quickPacks": {
       "sundayMegaBlock": "रविवार मेगा-ब्लॉक टेस्ट",
       "morningRush": "सुबह की भीड़ का समय",

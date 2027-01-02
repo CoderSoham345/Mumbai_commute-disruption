@@ -26,6 +26,12 @@ import { ParserDiagnostics } from './ParserDiagnostics';
 import { EMPTY_ADVISORY_SAMPLES } from '../utils/emptyAdvisorySamples';
 import { StepFreeAccessPanel } from './StepFreeAccessPanel';
 import { useI18n } from '../i18n/I18nContext';
+import {
+  AUTO_REFRESH_OPTIONS,
+  AutoRefreshInterval,
+  formatCountdown,
+  useAutoRefresh,
+} from '../hooks/useAutoRefresh';
 
 interface OverviewWorkbenchProps {
   origin: string;
@@ -46,6 +52,7 @@ interface OverviewWorkbenchProps {
   analysisResult: AnalysisResult | null;
   isLoading: boolean;
   onAnalyze: () => void;
+  onAutoRefresh?: () => void;
   resultsFocusTrigger?: number;
   onJumpView: (viewId: number) => void;
   selectedTrip: ScheduleRow | null;
@@ -76,6 +83,7 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
   analysisResult,
   isLoading,
   onAnalyze,
+  onAutoRefresh,
   resultsFocusTrigger = 0,
   onJumpView,
   selectedTrip,
@@ -87,6 +95,13 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
   onResetWorkbench,
 }) => {
   const { t } = useI18n();
+  const {
+    intervalMinutes: autoRefreshMinutes,
+    setIntervalMinutes: setAutoRefreshMinutes,
+    remainingSeconds: autoRefreshRemaining,
+    isPaused: isAutoRefreshPaused,
+    resetCountdown,
+  } = useAutoRefresh({ onRefresh: onAutoRefresh ?? onAnalyze });
   const originHub = getWaterloggingHubInfo(origin, weatherMode);
   const destinationHub = getWaterloggingHubInfo(destination, weatherMode);
   const affectedHubs = [originHub, destinationHub].filter((hub): hub is NonNullable<typeof hub> => Boolean(hub));
@@ -272,7 +287,46 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
 
       {/* COLUMN 3: Intelligent Advisory Hub Sidebar (col-span-4) */}
       <section className="lg:col-span-4 space-y-6 print:hidden">
-        <div className="text-xs font-black text-slate-400 uppercase tracking-wider mb-1">{t('workbench.advisoryHubTitle')}</div>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+          <div className="text-xs font-black text-slate-400 uppercase tracking-wider">
+            {t('workbench.advisoryHubTitle')}
+          </div>
+          <div className="flex flex-col items-end gap-0.5">
+            <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-300">
+              <RefreshCw
+                className={`w-3 h-3 text-indigo-400 ${autoRefreshMinutes > 0 && !isAutoRefreshPaused && isLoading ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
+              <span className="text-slate-400">{t('workbench.autoRefresh.label')}</span>
+              <select
+                aria-label={t('workbench.autoRefresh.ariaLabel')}
+                value={autoRefreshMinutes}
+                onChange={(e) => setAutoRefreshMinutes(Number(e.target.value) as AutoRefreshInterval)}
+                className="bg-[#0b0f19] border border-slate-700/80 rounded-lg px-2 py-0.5 text-[11px] font-bold text-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer"
+              >
+                {AUTO_REFRESH_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt === 0
+                      ? t('workbench.autoRefresh.off')
+                      : t('workbench.autoRefresh.minutes', { count: opt })}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {autoRefreshMinutes > 0 && (
+              <span
+                className="text-[10px] font-mono text-slate-400"
+                data-testid="auto-refresh-countdown"
+              >
+                {isAutoRefreshPaused
+                  ? t('workbench.autoRefresh.paused')
+                  : t('workbench.autoRefresh.nextCheck', {
+                      time: formatCountdown(autoRefreshRemaining),
+                    })}
+              </span>
+            )}
+          </div>
+        </div>
 
         {/* Mini Map Preview Card */}
         <div className="bg-[#111827]/80 backdrop-blur-xl rounded-3xl border border-slate-800 p-4 shadow-xl overflow-hidden relative">
@@ -419,7 +473,10 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
           {advisoryTimeline}
 
           <button
-            onClick={onAnalyze}
+            onClick={() => {
+              resetCountdown();
+              onAnalyze();
+            }}
             disabled={isLoading}
             className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 hover:opacity-95 text-white font-bold text-xs shadow-lg transition-all flex items-center justify-center space-x-1.5"
           >

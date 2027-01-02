@@ -430,6 +430,7 @@ function AppShell() {
               analysisResult={analysisResult}
               isLoading={isLoading}
               onAnalyze={() => handleAnalyze(true)}
+              onAutoRefresh={() => handleAnalyze(false)}
               resultsFocusTrigger={resultsFocusTrigger}
               weatherMode={weatherMode}
               setWeatherMode={setWeatherMode}
