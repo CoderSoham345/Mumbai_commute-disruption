@@ -11,7 +11,8 @@ import { MapPopover } from './MapPopover';
 import { usableHotspots } from '../data/waterloggingHotspots';
 import { copyTextToClipboard } from '../utils/clipboard';
 import { clampMapScale, zoomMapAtPoint } from '../utils/mapTransform';
-import { MapPin, ArrowRight, ShieldAlert, X, Train, Clock, AlertTriangle, Layers, Info, Check, ZoomIn, ZoomOut, RotateCcw, Bus } from 'lucide-react';
+import { MAP_CORRIDORS, CORRIDOR_CHIP_LABELS, allCorridorsActive, isSoloed, soloCorridor, toggleCorridor, type MapCorridor } from '../utils/corridorFilter';
+import { MapPin, ArrowRight, ShieldAlert, X, Train, Clock, AlertTriangle, Layers, Info, Check, ZoomIn, ZoomOut, RotateCcw, Bus, Crosshair } from 'lucide-react';
 
 interface TransitMapViewProps {
   origin: string;
@@ -23,13 +24,12 @@ interface TransitMapViewProps {
   weatherMode?: WeatherMode;
 }
 
-const LINE_HEX_COLORS: Record<string, string> = {
-  Central: '#F59E0B',
-  Western: '#10B981',
-  Harbour: '#06B6D4',
-  'Trans-Harbour': '#A855F7',
-  BEST: '#EC4899',
-};
+// Legend colours come from the same data as the drawn lines, so they always match.
+const CORRIDOR_LEGEND = MAP_CORRIDORS.map((corridor) => ({
+  corridor,
+  label: CORRIDOR_CHIP_LABELS[corridor],
+  color: CORRIDOR_LINES.find((line) => line.name === corridor)?.color ?? '#64748B',
+}));
 
 const STATION_META: Record<string, { fullName: string; lines: string[]; waterlogRisk: string }> = {
   CSMT: { fullName: 'Chhatrapati Shivaji Maharaj Terminus', lines: ['Central', 'Harbour'], waterlogRisk: 'Low' },
@@ -69,7 +69,7 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
 }) => {
   const [mapModeFilter, setMapModeFilter] = useState<'All' | 'Railway' | 'BEST'>('All');
   const [sliderTime, setSliderTime] = useState(750); // 12:30 PM in minutes
-  const [activeCorridorFilters, setActiveCorridorFilters] = useState<string[]>(['Central', 'Western', 'Harbour', 'Trans-Harbour', 'BEST']);
+  const [activeCorridorFilters, setActiveCorridorFilters] = useState<MapCorridor[]>([...MAP_CORRIDORS]);
   const [corridorToast, setCorridorToast] = useState<{ id: number; message: string; enabled: boolean } | null>(null);
   const toastIdRef = useRef(0);
   const [showWaterlogging, setShowWaterlogging] = useState(weatherMode === 'heavy_rain');
@@ -275,17 +275,35 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
     });
   };
 
-  const toggleCorridorFilter = (corridor: string) => {
-    const isCurrentlyActive = activeCorridorFilters.includes(corridor);
-    setActiveCorridorFilters(prev =>
-      prev.includes(corridor) ? prev.filter(c => c !== corridor) : [...prev, corridor]
-    );
+  const showCorridorToast = (message: string, enabled: boolean) => {
     toastIdRef.current += 1;
-    setCorridorToast({
-      id: toastIdRef.current,
-      message: `${corridor} corridor ${isCurrentlyActive ? 'disabled' : 'enabled'}.`,
-      enabled: !isCurrentlyActive,
-    });
+    setCorridorToast({ id: toastIdRef.current, message, enabled });
+  };
+
+  const toggleCorridorFilter = (corridor: MapCorridor) => {
+    const next = toggleCorridor(activeCorridorFilters, corridor);
+    setActiveCorridorFilters(next);
+    const label = CORRIDOR_CHIP_LABELS[corridor];
+    if (allCorridorsActive(next) && activeCorridorFilters.includes(corridor)) {
+      showCorridorToast('All corridors shown.', true);
+    } else {
+      const enabled = next.includes(corridor);
+      showCorridorToast(`${label} ${enabled ? 'shown' : 'dimmed'}.`, enabled);
+    }
+  };
+
+  const soloCorridorFilter = (corridor: MapCorridor) => {
+    const next = soloCorridor(activeCorridorFilters, corridor);
+    setActiveCorridorFilters(next);
+    showCorridorToast(
+      allCorridorsActive(next) ? 'All corridors shown.' : `Showing only ${CORRIDOR_CHIP_LABELS[corridor]}.`,
+      true,
+    );
+  };
+
+  const showAllCorridors = () => {
+    setActiveCorridorFilters([...MAP_CORRIDORS]);
+    showCorridorToast('All corridors shown.', true);
   };
 
   const getNodeCoord = (name: string) => {
@@ -311,22 +329,49 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
       <div className="bg-[#111827]/90 backdrop-blur-xl rounded-2xl border border-slate-800 p-4 shadow-xl flex flex-col lg:flex-row lg:items-center justify-between gap-4 text-slate-100">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-bold text-slate-400 mr-1">Corridors:</span>
-          {['Central', 'Western', 'Harbour', 'Trans-Harbour', 'BEST'].map(corridor => {
+          {CORRIDOR_LEGEND.map(({ corridor, label, color }) => {
             const active = activeCorridorFilters.includes(corridor);
+            const soloed = isSoloed(activeCorridorFilters, corridor);
             return (
-              <button
+              <div
                 key={corridor}
-                type="button"
-                aria-pressed={active}
-                onClick={() => toggleCorridorFilter(corridor)}
-                className={`px-3 py-1 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                role="group"
+                aria-label={`${label} corridor`}
+                className={`inline-flex items-center rounded-xl border transition-all ${
                   active ? 'bg-indigo-600/30 border-indigo-500/50 text-white shadow-sm' : 'bg-[#0b0f19] border-slate-800 text-slate-400'
                 }`}
               >
-                {corridor}
-              </button>
+                <button
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => toggleCorridorFilter(corridor)}
+                  className="pl-3 pr-2 py-1 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span aria-hidden="true" className={`w-2.5 h-2.5 rounded-full ${active ? '' : 'opacity-40'}`} style={{ backgroundColor: color }} />
+                  {label}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={soloed}
+                  aria-label={soloed ? 'Show all corridors' : `Show only ${label}`}
+                  title={soloed ? 'Show all corridors' : `Show only ${label}`}
+                  onClick={() => soloCorridorFilter(corridor)}
+                  className={`pr-2 pl-1 py-1 cursor-pointer border-l border-slate-700/60 ${soloed ? 'text-indigo-300' : 'text-slate-500 hover:text-slate-200'}`}
+                >
+                  <Crosshair className="w-3 h-3" aria-hidden="true" />
+                </button>
+              </div>
             );
           })}
+          {!allCorridorsActive(activeCorridorFilters) && (
+            <button
+              type="button"
+              onClick={showAllCorridors}
+              className="px-3 py-1 rounded-xl text-xs font-bold border border-slate-700 text-slate-300 hover:text-white hover:bg-slate-800 transition-all cursor-pointer"
+            >
+              Show all
+            </button>
+          )}
           <button
             type="button"
             aria-pressed={showWaterlogging}
@@ -378,24 +423,22 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
           {/* Color-Coded Legend in Bottom-Left */}
           <div className="absolute bottom-4 left-4 z-20 bg-[#111827]/90 backdrop-blur-xl p-3 rounded-2xl border border-slate-800 shadow-2xl text-[11px] text-slate-300 space-y-1.5">
             <span className="font-bold text-white block">Corridor &amp; Severity Legend</span>
-            <div className="flex flex-wrap gap-2">
-              {Object.entries(LINE_HEX_COLORS).map(([line, col]) => (
-                <span key={line} className="inline-flex items-center gap-1 font-medium">
-                  <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: col }} />
-                  {line}
-                </span>
+            <ul aria-label="Corridor line colours" className="flex flex-wrap gap-2">
+              {CORRIDOR_LEGEND.map(({ corridor, label, color }) => (
+                <li key={corridor} className={`inline-flex items-center gap-1 font-medium ${activeCorridorFilters.includes(corridor) ? '' : 'opacity-40'}`}>
+                  <span aria-hidden="true" className="w-4 h-1 rounded-full" style={{ backgroundColor: color }} />
+                  {label}
+                </li>
               ))}
-            </div>
-            <div className="flex items-center gap-2 pt-1 border-t border-slate-800 text-[10px] text-slate-400">
-              <span className="px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-800 font-bold">L: Low</span>
-              <span className="px-1.5 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-800 font-bold">M: Mod</span>
-              <span className="px-1.5 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-800 font-bold">H/C: Critical</span>
-            </div>
-            {showWaterlogging && (
-              <div className="pt-1.5 border-t border-slate-800">
+            </ul>
+            <div className="pt-1.5 border-t border-slate-800 space-y-1">
+              <span className="block text-[10px] font-semibold text-slate-400">Waterlogging severity badges</span>
+              {showWaterlogging ? (
                 <WaterloggingLegend />
-              </div>
-            )}
+              ) : (
+                <p className="text-[10px] text-slate-500">Turn on Waterlogging Hotspots to see the L / M / H / C markers.</p>
+              )}
+            </div>
           </div>
 
           {/* Hover Tooltip Popover */}
@@ -431,11 +474,11 @@ export const TransitMapView: React.FC<TransitMapViewProps> = ({
             >
               {/* Corridor Lines */}
               {CORRIDOR_LINES.map((line) => {
-                if (line.name === 'BEST' && !activeCorridorFilters.includes('BEST')) return null;
-                if (line.name !== 'BEST' && !activeCorridorFilters.includes(line.name)) return null;
+                // Dimmed instead of hidden, so the network shape stays readable while one corridor is in focus.
+                const isActive = activeCorridorFilters.includes(line.name as MapCorridor);
 
                 return (
-                  <g key={line.name}>
+                  <g key={line.name} data-corridor={line.name} data-dimmed={!isActive || undefined} opacity={isActive ? 1 : 0.15}>
                     {line.nodes.slice(0, -1).map((from, index) => {
                       const to = line.nodes[index + 1];
                       return (
