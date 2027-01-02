@@ -32,6 +32,7 @@ import {
 } from './utils/workbenchReset';
 import { OverviewWorkbench } from './components/OverviewWorkbench';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { DisruptionDraftPanel } from './components/DisruptionDraftPanel';
 import { InstallBanner } from './components/InstallBanner';
 import { UndoToast } from './components/UndoToast';
 import { I18nProvider, useI18n } from './i18n/I18nContext';
@@ -82,6 +83,7 @@ function AppShell() {
   const [useBackend, setUseBackend] = useState(false);
   const [backendBaseUrl, setBackendBaseUrl] = useState('');
   const [showApiSettings, setShowApiSettings] = useState(false);
+  const [showDraftPanel, setShowDraftPanel] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState<'idle' | 'checking' | 'connected' | 'offline'>('idle');
   const health = useHealthCheck({ baseUrl: useBackend ? backendBaseUrl : '', enabled: true });
 
@@ -110,7 +112,7 @@ function AppShell() {
 
   useEffect(() => {
     const onWorkspaceKeyDown = (event: KeyboardEvent) => {
-      if (showApiSettings || shortcutsRef.current?.open) return;
+      if (showApiSettings || showDraftPanel || shortcutsRef.current?.open) return;
       const action = workspaceShortcut(event);
       if (!action) return;
       event.preventDefault();
@@ -132,7 +134,7 @@ function AppShell() {
     };
     window.addEventListener('keydown', onWorkspaceKeyDown);
     return () => window.removeEventListener('keydown', onWorkspaceKeyDown);
-  }, [origin, destination, weatherMode, showApiSettings, t]);
+  }, [origin, destination, weatherMode, showApiSettings, showDraftPanel, t]);
 
   const messageTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => {
@@ -339,6 +341,7 @@ function AppShell() {
             travelTime={travelTime}
             weatherMode={weatherMode}
             onOpenSettings={() => setShowApiSettings(true)}
+            onOpenDraft={() => setShowDraftPanel(true)}
           />
 
           <HealthBanner
@@ -499,6 +502,8 @@ function AppShell() {
           </Suspense>
           </ErrorBoundary>
         </main>
+
+        <DisruptionDraftPanel open={showDraftPanel} onClose={() => setShowDraftPanel(false)} />
 
         <InstallBanner />
 
