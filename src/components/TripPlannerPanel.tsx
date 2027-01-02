@@ -39,10 +39,22 @@ import { analyzeTripTransfers } from '../engine/multiLegAnalyzer';
 import type { WeatherMode } from '../types/commute';
 import { useI18n } from '../i18n/I18nContext';
 import { getRouteTransferTips } from '../utils/transferTips';
+ feat/306-alternate-station-suggester
+import { getTripNearbyAlternatives, type EndpointRole } from '../utils/nearbyStations';
+import { NearbyAlternativeBanner } from './NearbyAlternativeBanner';
+import type { MatchedAdvisory } from '../types/commute';
+ feat/245-fast-slow-stop-count
+
+ main
 import { countIntermediateStops } from '../utils/stopCount';
 import { estimateFares } from '../utils/fareEstimator';
 import { buildCandidateDepartures } from '../utils/candidateDepartures';
+ feat/direct-only-route-filter
 import { filterByDirectness } from '../utils/directnessFilter';
+
+import { currentMumbaiClock, mumbaiDateOffset } from '../utils/mumbaiTime';
+import { PastDeparturePill } from './PastDeparturePill';
+ main
 
 const CROWD_BADGE_CLASSES: Record<CrowdLevel, string> = {
   Low: 'bg-emerald-950/60 text-emerald-300 border-emerald-800',
@@ -71,6 +83,12 @@ interface TripPlannerPanelProps {
   onLockPlan: () => void;
   onRecordLockedTrip?: (info: { departureTime: string; shiftedMinutes: number; estimatedMinutesSaved: number }) => void;
   weatherMode?: WeatherMode;
+ feat/306-alternate-station-suggester
+  matchedAlerts?: readonly MatchedAdvisory[];
+
+  scheduledDate?: string | null;
+  onScheduledDateChange?: (date: string | null) => void;
+ main
 }
 
 export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
@@ -94,9 +112,21 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
   onLockPlan,
   onRecordLockedTrip,
   weatherMode = 'normal',
+ feat/306-alternate-station-suggester
+  matchedAlerts = [],
+
+  scheduledDate: scheduledDateProp,
+  onScheduledDateChange,
+ main
 }) => {
   const { t } = useI18n();
   const [plannerStep, setPlannerStep] = useState<number>(1);
+  const [localScheduledDate, setLocalScheduledDate] = useState<string | null>(null);
+  const scheduledDate = scheduledDateProp !== undefined ? scheduledDateProp : localScheduledDate;
+  const updateScheduledDate = (date: string | null) => {
+    if (scheduledDateProp === undefined) setLocalScheduledDate(date);
+    onScheduledDateChange?.(date);
+  };
   const [stationValidationError, setStationValidationError] = useState<boolean>(false);
   const [copiedTripId, setCopiedTripId] = useState<string | null>(null);
   const [copyErrorTripId, setCopyErrorTripId] = useState<string | null>(null);
@@ -113,6 +143,12 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
   useEffect(() => {
     setFareView(modeFilter === 'BEST' ? 'best' : 'rail');
   }, [modeFilter]);
+
+  const handleShiftToTomorrow = () => updateScheduledDate(mumbaiDateOffset(new Date(), 1));
+  const handleResetToNow = () => {
+    updateScheduledDate(null);
+    setTravelTime(currentMumbaiClock(new Date()));
+  };
 
   useEffect(() => {
     if (!requestedStep || requestedStep.nonce === lastHandledStepNonceRef.current) return;
@@ -319,6 +355,21 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
     selectedTrip,
   });
   const primaryTransferTip = transferTips[0] ?? null;
+  const nearbyAlternativeGroups = getTripNearbyAlternatives({
+    origin,
+    destination,
+    weatherMode,
+    matchedAlerts,
+  });
+  const handleRerouteNearby = (role: EndpointRole, station: string) => {
+    setStationValidationError(false);
+    if (role === 'origin') {
+      setOrigin(station);
+    } else {
+      setDestination(station);
+    }
+    onLockPlan();
+  };
 
   // The simulator refreshes its schedule around a selected departure. An
   // old row ID can then point to a different time or even a previous trip.
@@ -535,6 +586,13 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
               </p>
             )}
 
+            <PastDeparturePill
+              departureTime={travelTime}
+              scheduledDate={scheduledDate}
+              onShiftToTomorrow={handleShiftToTomorrow}
+              onResetToNow={handleResetToNow}
+            />
+
             <button
               type="submit"
               form="trip-planner-form"
@@ -737,6 +795,13 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
 
             <p className="text-[10px] text-slate-400 leading-relaxed">{t('planner.step2.crowdDisclaimer')}</p>
 
+            <PastDeparturePill
+              departureTime={travelTime}
+              scheduledDate={scheduledDate}
+              onShiftToTomorrow={handleShiftToTomorrow}
+              onResetToNow={handleResetToNow}
+            />
+
             <button
               onClick={handleLockPlan}
               disabled={candidateDepartures.kind === 'filtered-out' || isDirectFilteredEmpty}
@@ -760,7 +825,15 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
               <p className="text-xs text-slate-300 max-w-md mx-auto mt-1">
                 {t('planner.step3.lockedDescriptionPrefix')}<strong className="text-white">{origin} → {destination} {t('planner.step3.atTime')} {travelTime}</strong>{t('planner.step3.lockedDescriptionSuffix')}
               </p>
-              <div className="flex justify-center mt-2"><DepartureCountdownBadge departureTime={travelTime} /></div>
+              <div className="flex justify-center mt-2"><DepartureCountdownBadge departureTime={travelTime} scheduledDate={scheduledDate} /></div>
+              <div className="mt-2 flex justify-center">
+                <PastDeparturePill
+                  departureTime={travelTime}
+                  scheduledDate={scheduledDate}
+                  onShiftToTomorrow={handleShiftToTomorrow}
+                  onResetToNow={handleResetToNow}
+                />
+              </div>
             </div>
             {transferPlan?.transferDetails.length ? (
               <section
@@ -833,6 +906,10 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
                 )}
               </section>
             ) : null}
+
+            {nearbyAlternativeGroups.length > 0 && (
+              <NearbyAlternativeBanner groups={nearbyAlternativeGroups} onReroute={handleRerouteNearby} />
+            )}
 
             {primaryTransferTip && (
               <div

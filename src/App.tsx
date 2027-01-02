@@ -104,12 +104,18 @@ function AppShell() {
   const advisoryTimeline = useAdvisoryTimeline(debouncedAdvisoriesText);
   const [selectedTimeShift, setSelectedTimeShift] = useState<TimeShiftOption | null>(null);
   const [selectedTrip, setSelectedTrip] = useState<ScheduleRow | null>(null);
+  const [scheduledDate, setScheduledDate] = useState<string | null>(null);
   const [monsoonNudgeDismissed, setMonsoonNudgeDismissed] = useState(loadMonsoonNudgeDismissed);
   const [commuteHistory, setCommuteHistory] = useState<LockedTripEntry[]>(loadCommuteHistory);
   const [plannerStepRequest, setPlannerStepRequest] = useState<{ step: number; nonce: number } | null>(null);
   const plannerStepNonceRef = useRef(0);
   const [undoSnapshot, setUndoSnapshot] = useState<PlannerSnapshot | null>(null);
   const undoTimerRef = useRef<number | null>(null);
+
+  const handleSelectTimeShift = (shift: TimeShiftOption) => {
+    setSelectedTimeShift(shift);
+    setScheduledDate(null);
+  };
 
   const handleSwapStations = () => {
     setOrigin(destination);
@@ -269,6 +275,7 @@ function AppShell() {
     setWeatherMode(snapshot.weatherMode);
     setSelectedTimeShift(snapshot.selectedTimeShift);
     setSelectedTrip(snapshot.selectedTrip);
+    setScheduledDate(null);
   };
 
   const handleResetPlanner = () => {
@@ -461,6 +468,8 @@ function AppShell() {
               onSelectTrip={(trip) => { setSelectedTrip(trip); setTravelTime(trip.adjustedDeparture); }}
               requestedStep={plannerStepRequest}
               onStepRequestHandled={() => setPlannerStepRequest(null)}
+              scheduledDate={scheduledDate}
+              onScheduledDateChange={setScheduledDate}
             />
           )}
           </section>
@@ -498,11 +507,13 @@ function AppShell() {
               onFiltersReset={() => announce(t('app.announcements.disruptionFiltersReset'), true)}
               analysisResult={analysisResult}
               selectedTimeShift={selectedTimeShift}
-              onSelectTimeShift={(shift) => setSelectedTimeShift(shift)}
+              onSelectTimeShift={handleSelectTimeShift}
               onUseBestTimeShiftInPing={handleUseBestTimeShiftInPing}
               origin={origin}
               destination={destination}
               departureTime={travelTime}
+              scheduledDate={scheduledDate}
+              onScheduledDateChange={setScheduledDate}
             />
           )}
           </section>

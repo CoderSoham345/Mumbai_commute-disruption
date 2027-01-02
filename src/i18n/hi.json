@@ -5,6 +5,13 @@
     "weather": "मौसम मोड बदलें",
     "close": "शॉर्टकट बंद करें"
   },
+  "pastDeparture": {
+    "message": "{{time}} आज मुंबई (IST) में पहले ही बीत चुका है।",
+    "shiftToTomorrow": "कल पर शिफ़्ट करें",
+    "resetToNow": "अभी पर रीसेट करें",
+    "scheduledTomorrow": "कल ({{date}}) {{time}} IST पर निर्धारित।",
+    "countdownTomorrow": "कल {{time}} IST पर प्रस्थान"
+  },
   "app": {
     "loadingView": "दृश्य लोड हो रहा है…",
     "copyDebugState": "डीबग स्थिति कॉपी करें",
@@ -258,6 +265,14 @@
           "thane": "ट्रांस-हार्बर प्लेटफ़ॉर्म 9/10 के तेज़ FOB रास्ते के लिए कल्याण/उत्तर छोर की ओर चढ़ें।",
           "csmt": "मेन लाइन और हार्बर प्लेटफ़ॉर्म के बीच सीधे कॉनकोर्स के लिए आगे (CSMT/दक्षिण छोर) की ओर चढ़ें।"
         }
+      },
+      "nearbyAlternatives": {
+        "ariaLabel": "पास के वैकल्पिक स्टेशन",
+        "heading": "{{station}} के लिए पास का विकल्प:",
+        "originHint": "{{reason}}। इसके बजाय समानांतर स्टेशन से यात्रा शुरू करें:",
+        "destinationHint": "{{reason}}। इसके बजाय समानांतर स्टेशन तक यात्रा पर विचार करें:",
+        "rerouteFrom": "{{station}} से री-रूट करें",
+        "rerouteTo": "{{station}} तक री-रूट करें"
       }
     },
     "smartShift": {
