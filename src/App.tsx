@@ -4,7 +4,7 @@
  */
 
 import { addStationAnalysis, frequentStations, loadStationCounts } from './utils/frequentStations';
-import React, { lazy, Suspense, useState, useEffect, useRef } from 'react';
+import React, { lazy, Suspense, useState, useEffect, useMemo, useRef } from 'react';
 import { getInitialRouteState, useRouteQuerySync } from './hooks/useRouteQuerySync';
 import { useDocumentMeta } from './hooks/useDocumentMeta';
 import { 
@@ -13,6 +13,8 @@ import {
   SUNDAY_MEGA_BLOCK_PACK 
 } from './services/commuteAnalyzer';
 import { AnalysisResult, CommuteModeFilter, ScheduleRow, TimeShiftOption, WeatherMode } from './types/commute';
+import { FEEDER_CONNECTORS, getConnectorById, getConnectorsForStation } from './data/feederConnectors';
+import { buildFeederLeg, withFeeder } from './engine/feederLeg';
 import { Navbar } from './components/Navbar';
 import { HealthBanner } from './components/HealthBanner';
 import { useHealthCheck } from './hooks/useHealthCheck';
@@ -86,9 +88,29 @@ function AppShell() {
   const [connectionStatus, setConnectionStatus] = useState<'idle' | 'checking' | 'connected' | 'offline'>('idle');
   const health = useHealthCheck({ baseUrl: useBackend ? backendBaseUrl : '', enabled: true });
 
-  const [analysisResult, setAnalysisResult] = useState<AnalysisResult | null>(null);
+  const [baseAnalysisResult, setBaseAnalysisResult] = useState<AnalysisResult | null>(null);
+  const [includeFeederLeg, setIncludeFeederLeg] = useState(false);
+  const [feederConnectorId, setFeederConnectorId] = useState<string>(FEEDER_CONNECTORS[0]?.id ?? '');
   const [isLoading, setIsLoading] = useState(false);
   const activeRequestRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    const stationMatch = getConnectorsForStation(destination)[0];
+    if (stationMatch) {
+      setFeederConnectorId(stationMatch.id);
+    }
+  }, [destination]);
+
+  const activeFeederLeg = useMemo(() => {
+    if (!includeFeederLeg) return null;
+    const connector = getConnectorById(feederConnectorId) ?? FEEDER_CONNECTORS[0];
+    return connector ? buildFeederLeg(connector) : null;
+  }, [includeFeederLeg, feederConnectorId]);
+
+  const analysisResult = useMemo(
+    () => (baseAnalysisResult ? withFeeder(baseAnalysisResult, activeFeederLeg) : null),
+    [baseAnalysisResult, activeFeederLeg],
+  );
 
   const debouncedOrigin = useDebounce(origin, TEXT_DEBOUNCE_MS);
   const debouncedDestination = useDebounce(destination, TEXT_DEBOUNCE_MS);
@@ -169,7 +191,7 @@ function AppShell() {
         weatherMode,
       });
       if (controller.signal.aborted || request !== latestRequest.current) return;
-      setAnalysisResult(res);
+      setBaseAnalysisResult(res);
       const [lastOrigin, lastDestination] = lastAnalyzedRoute.current;
       if (focusResults || origin !== lastOrigin || destination !== lastDestination) {
         setStationCounts(addStationAnalysis(stationCounts, [origin, destination]));
@@ -262,6 +284,8 @@ function AppShell() {
   const handleResetPlanner = () => {
     clearUndoToast();
     applyPlannerSnapshot(createDefaultPlannerSnapshot(SUNDAY_MEGA_BLOCK_PACK));
+    setIncludeFeederLeg(false);
+    setFeederConnectorId(FEEDER_CONNECTORS[0]?.id ?? '');
     setPlannerStepRequest(null);
     setActiveView(1);
     setAnnouncement(t('app.announcements.plannerReset'));
@@ -286,6 +310,8 @@ function AppShell() {
     }
 
     applyPlannerSnapshot(createDefaultPlannerSnapshot(SUNDAY_MEGA_BLOCK_PACK));
+    setIncludeFeederLeg(false);
+    setFeederConnectorId(FEEDER_CONNECTORS[0]?.id ?? '');
     setPlannerStepRequest(null);
     setUndoSnapshot(previousState);
     announce('Workbench reset to defaults. Undo available for 5 seconds.', true);
@@ -416,6 +442,11 @@ function AppShell() {
               onJumpView={(v) => setActiveView(v)}
               selectedTrip={selectedTrip}
               onSelectTrip={(trip) => { setSelectedTrip(trip); setTravelTime(trip.adjustedDeparture); }}
+              includeFeederLeg={includeFeederLeg}
+              onToggleFeederLeg={setIncludeFeederLeg}
+              feederConnectorId={feederConnectorId}
+              onChangeFeederConnectorId={setFeederConnectorId}
+              feederLeg={activeFeederLeg}
               requestedStep={plannerStepRequest}
               onStepRequestHandled={() => setPlannerStepRequest(null)}
             />

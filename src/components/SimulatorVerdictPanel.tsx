@@ -44,11 +44,9 @@ export const ShareCalendarExport: React.FC<ShareCalendarExportProps> = ({ analys
   const reminderTimer = useRef<number | null>(null);
   const reminderRequest = useRef(0);
   const recommended = analysisResult.timeShifts.find(option => option.isBestWindow) ?? selectedTimeShift ?? analysisResult.timeShifts[0] ?? { label: 'Selected departure', departureTime };
+  const recommendedArrival = 'arrivalTime' in recommended && recommended.arrivalTime ? recommended.arrivalTime : undefined;
   const disruptionReason = analysisResult.matchedAlerts[0]?.rawText ?? analysisResult.explanation;
- fix/49-whatsapp-share-encoding
-  const shareInput = { origin, destination, departureTime: selectedTimeShift?.departureTime ?? departureTime, recommendedWindow: { label: recommended.label, departureTime: recommended.departureTime }, disruptionReason };
-  const shareMessage = `${formatWhatsAppSummary(shareInput)}\n\nOpen this commute: ${buildRouteShareUrl(origin, destination, shareInput.departureTime)}`;
-
+  const activeFeederLeg = analysisResult.feederLeg;
   const shareInput = {
     origin,
     destination,
@@ -56,11 +54,12 @@ export const ShareCalendarExport: React.FC<ShareCalendarExportProps> = ({ analys
     recommendedWindow: {
       label: recommended.label,
       departureTime: recommended.departureTime,
-      ...('arrivalTime' in recommended && recommended.arrivalTime ? { arrivalTime: recommended.arrivalTime } : {}),
+      ...(recommendedArrival ? { arrivalTime: recommendedArrival } : {}),
     },
     disruptionReason,
+    ...(activeFeederLeg ? { feederLeg: activeFeederLeg, feederIncludedInArrival: Boolean(recommendedArrival) } : {}),
   };
- main
+  const shareMessage = `${formatWhatsAppSummary(shareInput)}\n\nOpen this commute: ${buildRouteShareUrl(origin, destination, shareInput.departureTime)}`;
 
   const copyWhatsAppSummary = async () => {
     setShareCopyError('');
@@ -75,13 +74,20 @@ export const ShareCalendarExport: React.FC<ShareCalendarExportProps> = ({ analys
   };
 
   const exportCalendarReminder = () => {
+    const description = [
+      `AURA Mumbai Commute Intelligence. Recommended departure: ${recommended.departureTime}.`,
+      ...(recommendedArrival ? [`Estimated arrival: ${recommendedArrival}.`] : []),
+    ].join('\n');
     downloadIcsFile({
       origin,
       destination,
       departureTime: recommended.departureTime,
-      arrivalTime: '09:30 AM',
+      arrivalTime: recommendedArrival ?? '09:30 AM',
       summary: `Commute: ${origin} to ${destination}`,
-      description: `AURA Mumbai Commute Intelligence. Recommended departure: ${recommended.departureTime}.`
+      description,
+      ...(activeFeederLeg
+        ? { feederLeg: activeFeederLeg, feederIncludedInArrival: Boolean(recommendedArrival) }
+        : {}),
     });
   };
 

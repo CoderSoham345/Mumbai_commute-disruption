@@ -1,4 +1,10 @@
- fix/ics-midnight-rollover
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import { formatFeederLegLine } from '../engine/feederLeg';
+import type { FeederLeg } from '../types/commute';
 import { normalizeClockInput } from './timeParser';
 
 export interface IcsExportInput {
@@ -11,7 +17,25 @@ export interface IcsExportInput {
     arrivalTime?: string;
   };
   disruptionReason?: string;
+  /** Optional last-mile BEST feeder leg appended to description and event end time. */
+  feederLeg?: FeederLeg | null;
+  /** Set true when `recommendedWindow.arrivalTime` already includes `feederLeg.totalMinutes`. */
+  feederIncludedInArrival?: boolean;
   eventDate: Date;
+}
+
+export interface IcsTripEvent {
+  origin: string;
+  destination: string;
+  departureTime: string; // e.g. "08:30 AM" or "21:30"
+  arrivalTime: string;   // e.g. "09:15 AM" or "22:15"
+  date?: string;         // YYYY-MM-DD or defaults to today
+  summary?: string;
+  description?: string;
+  /** Optional last-mile BEST feeder leg appended to description and event end time. */
+  feederLeg?: FeederLeg | null;
+  /** Set true when `arrivalTime` already includes `feederLeg.totalMinutes`. */
+  feederIncludedInArrival?: boolean;
 }
 
 const IST_OFFSET_MS = 330 * 60_000;
@@ -80,6 +104,10 @@ export function createDepartureReminderIcs(input: IcsExportInput): string {
     }
   }
 
+  if (input.feederLeg && !input.feederIncludedInArrival) {
+    durationMinutes += Math.max(0, Math.round(input.feederLeg.totalMinutes));
+  }
+
   const local = new Date(input.eventDate.getTime() + IST_OFFSET_MS);
   const start = new Date(
     Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate(), 0, startMinutes) - IST_OFFSET_MS,
@@ -91,25 +119,48 @@ export function createDepartureReminderIcs(input: IcsExportInput): string {
 
   const stamp = input.eventDate.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
   const uid = `${start.getTime()}-${encodeURIComponent(`${input.origin}-${input.destination}`)}@mumbai-commute.local`;
-  const description = [
+  const descriptionLines = [
     `Recommended window: ${input.recommendedWindow.label} (${input.recommendedWindow.departureTime})`,
     `Selected departure: ${input.departureTime}`,
     `Disruption: ${input.disruptionReason || 'No relevant disruption found for this trip.'}`,
-  ].join('\n');
+  ];
+  if (input.feederLeg) {
+    descriptionLines.push(formatFeederLegLine(input.feederLeg));
+  }
+  const description = descriptionLines.join('\n');
 
-/**
- * @license
- * SPDX-License-Identifier: Apache-2.0
- */
-
-export interface IcsTripEvent {
-  origin: string;
-  destination: string;
-  departureTime: string; // e.g. "08:30 AM" or "21:30"
-  arrivalTime: string;   // e.g. "09:15 AM" or "22:15"
-  date?: string;         // YYYY-MM-DD or defaults to today
-  summary?: string;
-  description?: string;
+  return [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Mumbai Commute Disruption//Departure Reminder//EN',
+    'CALSCALE:GREGORIAN',
+    'BEGIN:VTIMEZONE',
+    'TZID:Asia/Kolkata',
+    'BEGIN:STANDARD',
+    'DTSTART:19700101T000000',
+    'TZOFFSETFROM:+0530',
+    'TZOFFSETTO:+0530',
+    'TZNAME:IST',
+    'END:STANDARD',
+    'END:VTIMEZONE',
+    'BEGIN:VEVENT',
+    `UID:${uid}`,
+    `DTSTAMP:${stamp}`,
+    `DTSTART;TZID=Asia/Kolkata:${icsLocalDateTime(start)}`,
+    `DTEND;TZID=Asia/Kolkata:${icsLocalDateTime(end)}`,
+    `SUMMARY:${escapeIcsText(`Depart: ${input.origin} to ${input.destination}`)}`,
+    `DESCRIPTION:${escapeIcsText(description)}`,
+    'BEGIN:VALARM',
+    'TRIGGER:-PT15M',
+    'ACTION:DISPLAY',
+    'DESCRIPTION:Time to leave for your commute',
+    'END:VALARM',
+    'END:VEVENT',
+    'END:VCALENDAR',
+    '',
+  ]
+    .map(foldIcsLine)
+    .join('\r\n');
 }
 
 /**
@@ -155,6 +206,10 @@ export function generateIcsContent(event: IcsTripEvent): string {
     end.setDate(end.getDate() + 1);
   }
 
+  if (event.feederLeg && !event.feederIncludedInArrival) {
+    end.setMinutes(end.getMinutes() + Math.max(0, Math.round(event.feederLeg.totalMinutes)));
+  }
+
   const formatDate = (d: Date) => {
     return d.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
   };
@@ -164,20 +219,17 @@ export function generateIcsContent(event: IcsTripEvent): string {
   const dtEnd = formatDate(end);
 
   const summary = event.summary || `Commute: ${event.origin} to ${event.destination}`;
-  const description = event.description || `AURA Mumbai Commute Intelligence Trip Planner. Origin: ${event.origin}, Destination: ${event.destination}. Departure: ${event.departureTime}, Arrival: ${event.arrivalTime}.`;
- main
+  const baseDescription = event.description || `AURA Mumbai Commute Intelligence Trip Planner. Origin: ${event.origin}, Destination: ${event.destination}. Departure: ${event.departureTime}, Arrival: ${event.arrivalTime}.`;
+  const description = event.feederLeg
+    ? `${baseDescription}\n${formatFeederLegLine(event.feederLeg)}`
+    : baseDescription;
 
   return [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
- fix/ics-midnight-rollover
-    'PRODID:-//Mumbai Commute Disruption//Departure Reminder//EN',
-    'CALSCALE:GREGORIAN',
-
     'PRODID:-//AURA Mumbai Commute Intelligence//EN',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
- main
     'BEGIN:VTIMEZONE',
     'TZID:Asia/Kolkata',
     'BEGIN:STANDARD',
@@ -188,32 +240,13 @@ export function generateIcsContent(event: IcsTripEvent): string {
     'END:STANDARD',
     'END:VTIMEZONE',
     'BEGIN:VEVENT',
- fix/ics-midnight-rollover
-    `UID:${uid}`,
-    `DTSTAMP:${stamp}`,
-    `DTSTART;TZID=Asia/Kolkata:${icsLocalDateTime(start)}`,
-    `DTEND;TZID=Asia/Kolkata:${icsLocalDateTime(end)}`,
-    `SUMMARY:${escapeIcsText(`Depart: ${input.origin} to ${input.destination}`)}`,
-    `DESCRIPTION:${escapeIcsText(description)}`,
-    'BEGIN:VALARM',
-    'TRIGGER:-PT15M',
-    'ACTION:DISPLAY',
-    'DESCRIPTION:Time to leave for your commute',
-    'END:VALARM',
-    'END:VEVENT',
-    'END:VCALENDAR',
-    '',
-  ]
-    .map(foldIcsLine)
-    .join('\r\n');
-
     `UID:aura-commute-${Date.now()}@mumbai.ai`,
     `DTSTAMP:${nowStamp}`,
     `DTSTART;TZID=Asia/Kolkata:${dtStart.replace('Z', '')}`,
     `DTEND;TZID=Asia/Kolkata:${dtEnd.replace('Z', '')}`,
-    `SUMMARY:${summary}`,
-    `DESCRIPTION:${description.replace(/\n/g, '\\n')}`,
-    `LOCATION:${event.origin} to ${event.destination}, Mumbai`,
+    `SUMMARY:${escapeIcsText(summary)}`,
+    `DESCRIPTION:${escapeIcsText(description)}`,
+    `LOCATION:${escapeIcsText(`${event.origin} to ${event.destination}, Mumbai`)}`,
     'STATUS:CONFIRMED',
     'BEGIN:VALARM',
     'TRIGGER:-PT15M',
@@ -221,7 +254,7 @@ export function generateIcsContent(event: IcsTripEvent): string {
     'ACTION:DISPLAY',
     'END:VALARM',
     'END:VEVENT',
-    'END:VCALENDAR'
+    'END:VCALENDAR',
   ].join('\r\n');
 }
 
@@ -239,5 +272,4 @@ export function downloadIcsFile(event: IcsTripEvent): void {
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
- main
 }

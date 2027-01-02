@@ -4,7 +4,8 @@
  */
 
 import { normalizeTimeInput } from '../services/commuteAnalyzer';
-import type { ScheduleRow } from '../types/commute';
+import { formatFeederLegLine } from '../engine/feederLeg';
+import type { FeederLeg, ScheduleRow } from '../types/commute';
 import { formatCount } from './formatCount';
 import { formatLocalizedTime, type SupportedLocale } from './localeFormat';
 
@@ -29,6 +30,7 @@ export function formatCommuteBrief(
   origin: string,
   destination: string,
   locale: SupportedLocale = 'en-IN',
+  feederLeg?: FeederLeg | null,
 ): string {
   const lines: string[] = ['COMMUTE UPDATE'];
 
@@ -72,13 +74,22 @@ export function formatCommuteBrief(
     lines.push(`Additional time: +${formatCount(duration - baseDuration, 'minute', 'minutes', locale)}`);
   }
 
+  const feederMins = feederLeg && Number.isFinite(feederLeg.totalMinutes) && feederLeg.totalMinutes > 0
+    ? Math.round(feederLeg.totalMinutes)
+    : 0;
+
+  if (feederLeg) {
+    lines.push(formatFeederLegLine(feederLeg));
+  }
+
   if (departure && duration !== null) {
     const depMins = normalizeTimeInput(departure);
     if (depMins !== null) {
-      const arrivalMins = depMins + duration;
+      const arrivalMins = depMins + duration + feederMins;
       const daySuffix = arrivalMins >= MINUTES_PER_DAY ? ' (next day)' : '';
       const canonicalArrival = formatClock(arrivalMins);
-      lines.push(`Estimated arrival: ${formatLocalizedTime(canonicalArrival, locale) || canonicalArrival}${daySuffix}`);
+      const arrivalLabel = feederLeg ? 'Estimated door-to-door arrival' : 'Estimated arrival';
+      lines.push(`${arrivalLabel}: ${formatLocalizedTime(canonicalArrival, locale) || canonicalArrival}${daySuffix}`);
     }
   }
 

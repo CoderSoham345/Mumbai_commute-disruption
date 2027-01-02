@@ -190,6 +190,16 @@
       "printFooterBrand": "AURA Commute Intelligence द्वारा निर्मित",
       "printFooterDisclaimer": "समय और सेवा स्थिति प्रिंट करते समय उपलब्ध यात्रा विश्लेषण को दर्शाती है। बोर्डिंग से पहले कृपया लाइव स्टेशन घोषणाएँ जांच लें।"
     },
+    "feeder": {
+      "toggleLabel": "बेस्ट फ़ीडर लेग शामिल करें",
+      "toggleHint": "अपनी डोर-टू-डोर यात्रा में छोटी बेस्ट बस सवारी और प्रतीक्षा बफ़र जोड़ें। केवल लोकल समय देखने के लिए बंद करें।",
+      "connectorLabel": "निकटतम कनेक्टर स्टॉप",
+      "breakdown": "फ़ीडर अनुमान: {{ride}} मि सवारी + {{buffer}} मि बफ़र = +{{total}} मि (अनुमानित समय)",
+      "doorToDoorLabel": "डोर-टू-डोर:",
+      "summaryTitle": "बेस्ट फ़ीडर लेग शामिल",
+      "overallEtaWithFeeder": "कुल यात्रा ETA (सवारी + ट्रांसफर + बेस्ट फ़ीडर)",
+      "doorToDoorEta": "डोर-टू-डोर ETA: {{mins}} मिनट · अनुमानित आगमन {{arrival}}"
+    },
     "smartShift": {
       "ariaLabel": "स्मार्ट शिफ्ट सुझाव",
       "earlier": "-{{mins}} मि पहले",

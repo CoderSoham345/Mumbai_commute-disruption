@@ -32,6 +32,9 @@ import { areSameStation } from '../utils/stationSelect';
 import { estimateCrowdComfort, type CrowdLevel } from '../utils/crowdComfort';
 import { copyTextToClipboard } from '../utils/clipboard';
 import { formatCommuteBrief } from '../utils/commuteBrief';
+import { FEEDER_CONNECTORS, getConnectorById } from '../data/feederConnectors';
+import { buildFeederLeg, formatFeederLegLine, getDoorToDoorMinutes } from '../engine/feederLeg';
+import type { FeederLeg } from '../types/commute';
 import { suggestDepartureShift } from '../utils/shiftSuggestion';
 import { normalizeClockInput } from '../utils/timeParser';
 import { SmartShiftCard } from './SmartShiftCard';
@@ -63,6 +66,11 @@ interface TripPlannerPanelProps {
   schedules: ScheduleRow[];
   selectedTrip: ScheduleRow | null;
   onSelectTrip: (trip: ScheduleRow) => void;
+  includeFeederLeg?: boolean;
+  onToggleFeederLeg?: (enabled: boolean) => void;
+  feederConnectorId?: string;
+  onChangeFeederConnectorId?: (connectorId: string) => void;
+  feederLeg?: FeederLeg | null;
   requestedStep?: { step: number; nonce: number } | null;
   onStepRequestHandled?: () => void;
   onLockPlan: () => void;
@@ -85,6 +93,11 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
   schedules,
   selectedTrip,
   onSelectTrip,
+  includeFeederLeg,
+  onToggleFeederLeg,
+  feederConnectorId,
+  onChangeFeederConnectorId,
+  feederLeg = null,
   requestedStep = null,
   onStepRequestHandled,
   onLockPlan,
@@ -95,6 +108,28 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
   const [stationValidationError, setStationValidationError] = useState<boolean>(false);
   const [copiedTripId, setCopiedTripId] = useState<string | null>(null);
   const [copyErrorTripId, setCopyErrorTripId] = useState<string | null>(null);
+  const [localIncludeFeeder, setLocalIncludeFeeder] = useState<boolean>(false);
+  const [localConnectorId, setLocalConnectorId] = useState<string>(FEEDER_CONNECTORS[0]?.id ?? '');
+  const isFeederEnabled = includeFeederLeg ?? localIncludeFeeder;
+  const activeConnectorId = feederConnectorId || localConnectorId || FEEDER_CONNECTORS[0]?.id || '';
+  const handleToggleFeeder = (enabled: boolean) => {
+    if (onToggleFeederLeg) onToggleFeederLeg(enabled);
+    else setLocalIncludeFeeder(enabled);
+  };
+  const handleSelectConnector = (id: string) => {
+    if (onChangeFeederConnectorId) onChangeFeederConnectorId(id);
+    else setLocalConnectorId(id);
+  };
+  const activeConnector = getConnectorById(activeConnectorId) ?? FEEDER_CONNECTORS[0];
+  const resolvedFeederLeg: FeederLeg | null = isFeederEnabled
+    ? (feederLeg ?? (activeConnector ? buildFeederLeg(activeConnector) : null))
+    : null;
+  const sortedFeederConnectors = [...FEEDER_CONNECTORS].sort((a, b) => {
+    const dest = destination.trim().toLowerCase();
+    const aMatch = a.station.toLowerCase() === dest ? 0 : 1;
+    const bMatch = b.station.toLowerCase() === dest ? 0 : 1;
+    return aMatch - bMatch;
+  });
   const copyTimerRef = useRef<number | null>(null);
   const isMountedRef = useRef(true);
   const lastHandledStepNonceRef = useRef<number | null>(null);
@@ -141,7 +176,9 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
     }
     setCopyErrorTripId(null);
 
-    const result = await copyTextToClipboard(formatCommuteBrief(sch, origin, destination));
+    const result = await copyTextToClipboard(
+      formatCommuteBrief(sch, origin, destination, 'en-IN', resolvedFeederLeg),
+    );
     if (!isMountedRef.current) return;
 
     if (result.ok) {
@@ -320,12 +357,17 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
     ? normalizeTimeInput(activeDeparture)
     : null;
   const selectedDuration = selectedTrip?.adjustedDurationMins;
-  const estimatedJourneyMins =
+  const hasValidSelectedDuration =
     typeof selectedDuration === 'number' &&
     Number.isFinite(selectedDuration) &&
-    selectedDuration > 0 &&
-    transferPlan
-      ? selectedDuration + transferPlan.totalTransferBufferMins
+    selectedDuration > 0;
+  const railWithTransfersMins =
+    hasValidSelectedDuration
+      ? selectedDuration + (transferPlan?.totalTransferBufferMins ?? 0)
+      : null;
+  const estimatedJourneyMins =
+    railWithTransfersMins !== null
+      ? getDoorToDoorMinutes(railWithTransfersMins, resolvedFeederLeg)
       : null;
   const estimatedArrival =
     selectedDeparture !== null && estimatedJourneyMins !== null
@@ -502,6 +544,63 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
               </div>
             </div>
 
+            {/* Optional BEST Feeder Leg (Last-Mile Connector) */}
+            <div className="p-4 rounded-2xl bg-[#0b0f19] border border-slate-800 space-y-3">
+              <label className="flex items-start gap-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  id="include-best-feeder-toggle"
+                  checked={isFeederEnabled}
+                  onChange={(e) => handleToggleFeeder(e.target.checked)}
+                  className="mt-0.5 rounded bg-slate-800 border-slate-600 text-amber-500 focus:ring-2 focus:ring-amber-500 w-4 h-4 shrink-0"
+                />
+                <span className="space-y-0.5">
+                  <span className="block text-xs font-bold text-slate-100">
+                    {t('planner.feeder.toggleLabel')}
+                  </span>
+                  <span className="block text-[11px] text-slate-400">
+                    {t('planner.feeder.toggleHint')}
+                  </span>
+                </span>
+              </label>
+
+              {isFeederEnabled && (
+                <div className="space-y-2 pt-1 border-t border-slate-800">
+                  <label
+                    htmlFor="best-feeder-connector"
+                    className="block text-[11px] font-semibold text-slate-300"
+                  >
+                    {t('planner.feeder.connectorLabel')}
+                  </label>
+                  <select
+                    id="best-feeder-connector"
+                    value={activeConnectorId}
+                    onChange={(e) => handleSelectConnector(e.target.value)}
+                    className="w-full bg-[#111827] border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs font-medium text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  >
+                    {sortedFeederConnectors.map((connector) => {
+                      const total = connector.rideMinutes + connector.bufferMinutes;
+                      const routeTag = connector.routeNo ? ` · Route ${connector.routeNo}` : '';
+                      return (
+                        <option key={connector.id} value={connector.id}>
+                          {`${connector.station} → ${connector.stopName}${routeTag} (+${total} min)`}
+                        </option>
+                      );
+                    })}
+                  </select>
+                  {resolvedFeederLeg && (
+                    <p className="text-[11px] font-mono text-amber-300">
+                      {t('planner.feeder.breakdown', {
+                        ride: resolvedFeederLeg.rideMinutes,
+                        buffer: resolvedFeederLeg.bufferMinutes,
+                        total: resolvedFeederLeg.totalMinutes,
+                      })}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+
             {/* Interactive Time Controls */}
             <div className="p-4 rounded-2xl bg-[#0b0f19] border border-slate-800 space-y-3">
  feat/96-last-train-feasibility
@@ -640,6 +739,16 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
                         <span className="text-slate-400">{t('planner.step2.durationLabel')}</span>
                         <span className="font-bold text-slate-200">{t('planner.step2.mins', { mins: sch.adjustedDurationMins })}</span>
                       </div>
+                      {resolvedFeederLeg && (
+                        <div className="flex items-center justify-between text-[11px] font-mono text-amber-300">
+                          <span>{t('planner.feeder.doorToDoorLabel')}</span>
+                          <span className="font-bold">
+                            {t('planner.step2.mins', {
+                              mins: getDoorToDoorMinutes(sch.adjustedDurationMins, resolvedFeederLeg),
+                            })}
+                          </span>
+                        </div>
+                      )}
                       {crowd && (
                         <div className="pt-1">
                           <span
@@ -796,7 +905,9 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
                 {estimatedJourneyMins !== null && (
                   <div className="flex flex-wrap items-baseline justify-between gap-2 border-t border-slate-800 pt-3 text-xs print:border-slate-200">
                     <span className="font-semibold text-slate-200 print:text-[#0f172a]">
-                      Overall journey ETA (ride + transfers)
+                      {resolvedFeederLeg
+                        ? t('planner.feeder.overallEtaWithFeeder')
+                        : 'Overall journey ETA (ride + transfers)'}
                     </span>
                     <span className="font-mono font-bold text-white print:text-[#0f172a]">
                       {estimatedJourneyMins} mins
@@ -806,6 +917,33 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
                 )}
               </section>
             ) : null}
+
+            {resolvedFeederLeg && (
+              <section
+                aria-label={t('planner.feeder.summaryTitle')}
+                className="max-w-2xl mx-auto rounded-2xl border border-amber-700/70 bg-amber-950/30 p-4 text-left space-y-2 print:max-w-none print:mx-0 print:rounded-lg print:border-slate-300 print:bg-[#f8fafc] print:p-4"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-amber-200 print:text-[#0f172a]">
+                    {t('planner.feeder.summaryTitle')}
+                  </span>
+                  <span className="rounded-full border border-amber-700/70 bg-amber-950/60 px-2.5 py-0.5 text-[11px] font-mono font-bold text-amber-200 print:border-slate-300 print:bg-white print:text-[#0f172a]">
+                    +{resolvedFeederLeg.totalMinutes} min
+                  </span>
+                </div>
+                <p className="text-xs text-slate-200 print:text-slate-700">
+                  {formatFeederLegLine(resolvedFeederLeg)}
+                </p>
+                {estimatedJourneyMins !== null && (
+                  <p className="text-[11px] font-mono font-bold text-amber-100 print:text-[#0f172a]">
+                    {t('planner.feeder.doorToDoorEta', {
+                      mins: estimatedJourneyMins,
+                      arrival: estimatedArrival ?? '—',
+                    })}
+                  </p>
+                )}
+              </section>
+            )}
 
             {/* Print-only ticket header */}
             <header className="hidden print:flex items-start justify-between gap-4 border-b border-slate-200 pb-4">
