@@ -221,7 +221,14 @@
       "stopsCount": "{{count}} stops",
       "crowdDisclaimer": "Crowd levels are heuristic estimates based on peak hours, direction and service type — not live crowd data.",
       "emptyTitle": "No rides match this filter",
-      "emptyBody": "The current mode filter hides every departure for this trip. Reset it to see trains and buses again."
+      "emptyBody": "The current mode filter hides every departure for this trip. Reset it to see trains and buses again.",
+      "directOnlyLabel": "Direct Only (No Transfers)",
+      "visibleCountOne": "{{count}} route",
+      "visibleCountMany": "{{count}} routes",
+      "noDirectTitle": "No direct routes available",
+      "noDirectBody": "This trip requires a corridor interchange, so no zero-transfer rides are available.",
+      "nearestOneTransfer": "Nearest 1-transfer alternative: change at {{hub}} via {{line}} ({{time}}).",
+      "showTransferRoutes": "Show 1-transfer routes"
     },
     "step3": {
       "lockedTitle": "Trip Plan Locked Successfully!",
