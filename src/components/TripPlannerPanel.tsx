@@ -32,6 +32,7 @@ import { copyTextToClipboard } from '../utils/clipboard';
 import { formatCommuteBrief } from '../utils/commuteBrief';
 import { suggestDepartureShift } from '../utils/shiftSuggestion';
 import { TrainMetadataBadges } from './TrainMetadataBadges';
+import { CrowdLevelInfo } from './CrowdLevelInfo';
 import { normalizeClockInput } from '../utils/timeParser';
 import { SmartShiftCard } from './SmartShiftCard';
 import { analyzeTripTransfers } from '../engine/multiLegAnalyzer';
@@ -630,11 +631,14 @@ export const TripPlannerPanel: React.FC<TripPlannerPanelProps> = ({
                       )}
                       {crowd && (
                         <div className="pt-1">
-                          <span
-                            title={crowd.reason}
-                            className={`inline-block px-2 py-0.5 rounded-full border text-[10px] font-bold ${CROWD_BADGE_CLASSES[crowd.level]}`}
-                          >
-                            {crowd.label}
+                          <span className="inline-flex items-center gap-1.5">
+                            <span
+                              title={crowd.reason}
+                              className={`inline-block px-2 py-0.5 rounded-full border text-[10px] font-bold ${CROWD_BADGE_CLASSES[crowd.level]}`}
+                            >
+                              {crowd.label}
+                            </span>
+                            <CrowdLevelInfo />
                           </span>
                         </div>
                       )}
